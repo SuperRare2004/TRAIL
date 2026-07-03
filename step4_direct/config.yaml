@@ -1,14 +1,14 @@
 # ============================================================
-# 实验四：LLM 直接预测（step4_direct）
+# Direct LLM baseline（兼容目录名 step4_direct）
 # ============================================================
 
-# ── 数据（与实验一完全一致，保证可比）──────────────────────
+# ── 数据 ────────────────────────────────────────────────
 # data_dir 指向数据集文件夹（含 columns.json、description.json、rag.json 及 CSV 数据文件）
 # feature_cols / target_col 从 data_dir/columns.json 自动读取，无需在此配置
-data_dir: "../data/NHTS"
+data_dir: "../data/example"
 fillna_strategy: median
 
-# ── 数据划分（与实验一相同的随机种子，保证同一划分）────────
+# ── 数据划分 ────────────────────────────────────────────
 split:
   total_n: 14000           # 总样本数（按 val_ratio/test_ratio 自动计算三划分）
   val_ratio: 0.1           # 验证集比例

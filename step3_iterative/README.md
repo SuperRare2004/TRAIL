@@ -1,4 +1,4 @@
-# 实验三：LLM 迭代特征构建 + 逻辑回归（双层循环）
+# TRAIL：LLM 迭代特征构建与逻辑回归
 
 ## 目的
 
@@ -353,7 +353,8 @@ LLM 以 JSON 格式返回 `keep_features`（保留列表）和 `prune_reasons`�
 ## 运行
 
 ```bash
-bash luban_start_step3.sh
+bash luban_start_main_LPMC.sh 42
+# 或使用对应数据集的 sensitivity / ablation 入口
 
 # 本地调试（单进程完整模式）
 python3 -u step3_iterative/main.py \

@@ -1,5 +1,5 @@
 #!/bin/bash
-# luban_start_sweep.sh
+# luban_start_sensitivity_LPMC.sh
 # 敏感性分析 Grid Run：
 #   step3 × total_n(4) × inner_loop(1-5) × outer_loop(0-5)
 #   step4 × total_n(4)
@@ -24,15 +24,17 @@
 # ========== 配置区域 ==========
 
 # ── 数据路径 ─────────────────────────────────────────────
-DATA_DIR="/home/ctj/srui/driver_behavior/data/NHTS_2022"
-BASE_OUTPUT_DIR="/home/ctj/srui/driver_behavior/results/NHTS_2022"
+DATASET_NAME="LPMC"
+DATA_DIR="${TRAIL_DATA_DIR:-/home/ctj/srui/driver_behavior/data/LPMC}"
+BASE_OUTPUT_DIR="${TRAIL_OUTPUT_DIR:-/home/ctj/srui/driver_behavior/results/LPMC}"
 
 # ── 实验运行名称（留空则自动使用时间戳）─────────────────
-RUN_NAME=""
+RUN_NAME="${TRAIL_RUN_NAME:-}"
+EXPERIMENT_LABEL="${TRAIL_EXPERIMENT_LABEL:-Sensitivity analysis}"
 
 # ── Step 开关 ─────────────────────────────────────────────
-RUN_STEP3=true
-RUN_STEP4=true
+RUN_STEP3="${TRAIL_RUN_STEP3:-true}"
+RUN_STEP4="${TRAIL_RUN_STEP4:-false}"
 
 # ── 数据划分配置 ──────────────────────────────────────────────
 # 三划分比例（val:test:train，三者之和应为 1.0）
@@ -41,16 +43,16 @@ TEST_RATIO=0.10
 # 数据划分随机种子：可填任意非负整数，例如 42、2024、2025、2026。
 # 同一个 seed 会生成同一套 train/val/test 划分；换 seed 可检验结果对数据划分的稳健性。
 # 可在启动时用第一个命令行参数覆盖，无需改文件：
-#   bash luban_start_sweep_NHTS.sh 2024
+#   bash luban_start_sensitivity_LPMC.sh 2024
 # 也可传多个 seed 串行运行，前一个 seed 完成后再启动下一个：
-#   bash luban_start_sweep_NHTS.sh 2024 2025 2026
+#   bash luban_start_sensitivity_LPMC.sh 2024 2025 2026
 # 不传参数时默认使用 42。
 SPLIT_RANDOM_STATE="${1:-42}"
 # TRAIN_RATIO=0.80  # 隐式，= 1 - VAL_RATIO - TEST_RATIO，由 Python 代码计算
 
 # ── 总数据量扫描范围 ──────────────────────────────────────────
 # 按 VAL_RATIO/TEST_RATIO/TRAIN_RATIO 比例划分；8000 为主实验
-TOTAL_N_LIST=(4000 6000 8000 10000)
+read -r -a TOTAL_N_LIST <<< "${TRAIL_TOTAL_N_LIST:-4000 6000 8000 10000}"
 
 # ── Step3 过采样配置（仅逻辑回归训练使用；验证/测试集永不过采样）────
 # OVERSAMPLING_ENABLED=false 时等价于 method=none
@@ -62,9 +64,9 @@ OVERSAMPLING_STRATEGY="auto"  # "auto"=少数类上采样至多数类数量；�
 
 # ── step3 扫描范围 ────────────────────────────────────────
 # INNER_LOOP_LIST：内层超参取值（每条路径内每轮 outer 恰好跑这么多内层）
-INNER_LOOP_LIST=(1 2 3 4 5)
+read -r -a INNER_LOOP_LIST <<< "${TRAIL_INNER_LOOP_LIST:-1 2 3 4 5}"
 # OUTER_LOOP_LIST：外层需要保留快照的轮次（与 INNER_LOOP_LIST 同理）。
-OUTER_LOOP_LIST=(0 1 2 3 4 5)
+read -r -a OUTER_LOOP_LIST <<< "${TRAIL_OUTER_LOOP_LIST:-0 1 2 3 4 5}"
 
 # ── Step3 best model 选择指标 ──────────────────────────────
 # 可选：Accuracy | F1 | val_roc_auc | val_pr_auc
@@ -72,7 +74,7 @@ OUTER_LOOP_LIST=(0 1 2 3 4 5)
 BEST_MODEL_METRIC="F1"
 
 # ── Step3 逻辑回归特征筛选配置 ──────────────────────────────
-# NHTS 原始特征较多且共线性更强，这里比 config 默认值更严格：
+# swissmetro 保持 step3_iterative/config.yaml 当前默认值不变：
 #   correlation_threshold 越低，越严格删除高相关特征；
 #   mi_threshold 越高，越严格删除与目标弱相关特征；
 #   vif_threshold 越低，越严格控制多重共线性；
@@ -124,8 +126,8 @@ ALLOW_RECURSIVE_FEATURES=false
 MAX_PARALLEL=1
 
 # ── Python 可执行路径 ────────────────────────────────────
-PYTHON_ML="/home/ctj/miniconda3/envs/srui310/bin/python"
-PYTHON_LLM="/home/ctj/miniconda3/envs/srui310_qwen/bin/python"
+PYTHON_ML="${TRAIL_PYTHON_ML:-/home/ctj/miniconda3/envs/srui310/bin/python}"
+PYTHON_LLM="${TRAIL_PYTHON_LLM:-/home/ctj/miniconda3/envs/srui310_qwen/bin/python}"
 
 # ── 决策阈值模式 ──────────────────────────────────────────
 # true  → 在基线模型验证集概率上搜索最优阈值（后续全程固定）
@@ -135,8 +137,8 @@ THRESHOLD_FIXED=0.5
 
 # ── step4 Prompt 特征精简 ─────────────────────────────────
 # true  → 用互信息在训练集评分，只取 top_k 个特征送入 Prompt（防止 context 超限）
-# false → 全部特征送入 Prompt
-STEP4_FEATURE_SELECTION=true
+# false → 全部特征送入 Prompt（swissmetro 特征数较少，默认关闭）
+STEP4_FEATURE_SELECTION=false
 STEP4_FEATURE_TOP_K=30
 
 # ── LLM 思考模式开关 ─────────────────────────────────────
@@ -187,7 +189,7 @@ if [ "$#" -gt 1 ]; then
     done
     for seed in "$@"; do
         echo "=============================="
-        echo "[INFO] 串行启动 NHTS sweep：SPLIT_RANDOM_STATE=$seed"
+        echo "[INFO] 串行启动 swissmetro sweep：SPLIT_RANDOM_STATE=$seed"
         echo "=============================="
         bash "$SCRIPT_DIR/$(basename "$0")" "$seed" || echo "[WARN] seed=$seed 的 sweep 失败（exit=$?），继续下一个 seed。"
     done
@@ -279,7 +281,7 @@ _in_list() {
     return 1
 }
 
-# _save_checkpoint：调用 phase final 保存快照，再调用 phase analyst 生成分析报告
+# _save_checkpoint：调用 phase final 将当前 state 快照保存到指定目录
 _save_checkpoint() {
     local out_dir="$1" state_dir="$2" total_n="$3" sample_indices="$4"
     mkdir -p "$out_dir"

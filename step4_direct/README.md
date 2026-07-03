@@ -1,4 +1,4 @@
-# 实验四：LLM 直接预测（消融实验）
+# Direct LLM baseline
 
 ## 目的
 
@@ -232,7 +232,8 @@ pip install sentence-transformers
 ## 运行
 
 ```bash
-bash luban_start_step4.sh
+bash luban_start_main_LPMC.sh 42
+# 主实验脚本会在相同数据划分下同时运行 TRAIL、LR baseline 和 Direct LLM
 
 # 本地调试（默认使用 config.yaml 中的 use_few_shot / use_rag 开关）
 python3 -u step4_direct/main.py \

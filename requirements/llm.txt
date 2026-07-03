@@ -1,0 +1,6 @@
+-r base.txt
+accelerate>=0.27
+openai>=1.0
+sentence-transformers>=2.6
+torch>=2.1
+transformers>=4.40

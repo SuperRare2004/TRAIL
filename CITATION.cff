@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use TRAIL, please cite the accompanying manuscript and this software."
+title: "TRAIL: Transportation Regression Agent with Iterative Learning"
+type: software
+version: 0.1.0
+date-released: 2026-07-03
+license: MIT
+authors:
+  - given-names: Taijie
+    family-names: Chen
+    orcid: "https://orcid.org/0000-0003-4504-9994"
+  - given-names: Rui
+    family-names: Su
+    orcid: "https://orcid.org/0009-0002-9282-4586"
+  - given-names: Ya
+    family-names: Zhao
+    orcid: "https://orcid.org/0009-0006-0196-1008"
+  - given-names: Jintao
+    family-names: Ke
+    orcid: "https://orcid.org/0000-0001-9778-3387"
+preferred-citation:
+  type: article
+  title: "Automating Transportation Behaviour Analysis with Iterative Large Language Model Agents"
+  year: 2026
+  authors:
+    - given-names: Taijie
+      family-names: Chen
+    - given-names: Rui
+      family-names: Su
+    - given-names: Ya
+      family-names: Zhao
+    - given-names: Jintao
+      family-names: Ke

@@ -1,5 +1,5 @@
 """
-step4_direct/main.py —— 实验四：LLM 直接预测
+step4_direct/main.py —— Direct LLM baseline
 =============================================
 
 实验设计
@@ -76,7 +76,7 @@ from llm import LocalLLMClient, KnowledgeBase
 # ============================================================
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="实验四：LLM 直接预测")
+    parser = argparse.ArgumentParser(description="Direct LLM baseline")
     parser.add_argument(
         "--config",
         default=os.path.join(os.path.dirname(__file__), "config.yaml"),

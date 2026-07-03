@@ -6,7 +6,7 @@ utils/data.py —— 统一数据加载与三划分
 数据在进入此模块之前已完成全部预处理（编码、衍生列等），
 本模块只负责：加载 → 缺失值填充 → 三划分。
 
-目录结构约定（data_dir 示例：data/NHTS）
+目录结构约定（data_dir 示例：data/example）
 -----------------------------------------
   data_dir/
     columns.json    — {"feature_cols": [...], "target_col": "..."}

@@ -24,9 +24,10 @@
 # ========== 配置区域 ==========
 
 # ── 数据路径 ─────────────────────────────────────────────
-DATA_DIR="/home/ctj/srui/driver_behavior/data/swissmetro"
+DATA_DIR="${TRAIL_DATA_DIR:-/home/ctj/srui/driver_behavior/data/swissmetro}"
 # 消融结果统一放到 .../results/swissmetro/ablation 下，与主 sweep 结果分开
-BASE_OUTPUT_DIR="/home/ctj/srui/driver_behavior/results/swissmetro/ablation"
+BASE_OUTPUT_DIR="${TRAIL_OUTPUT_DIR:-/home/ctj/srui/driver_behavior/results/swissmetro}"
+BASE_OUTPUT_DIR="${BASE_OUTPUT_DIR%/}/ablation"
 
 # ── 数据划分配置 ──────────────────────────────────────────────
 # 三划分比例（val:test:train，三者之和应为 1.0）
@@ -90,8 +91,8 @@ ALLOW_RECURSIVE_FEATURES=false
 MAX_PARALLEL=1
 
 # ── Python 可执行路径 ────────────────────────────────────
-PYTHON_ML="/home/ctj/miniconda3/envs/srui310/bin/python"
-PYTHON_LLM="/home/ctj/miniconda3/envs/srui310_qwen/bin/python"
+PYTHON_ML="${TRAIL_PYTHON_ML:-/home/ctj/miniconda3/envs/srui310/bin/python}"
+PYTHON_LLM="${TRAIL_PYTHON_LLM:-/home/ctj/miniconda3/envs/srui310_qwen/bin/python}"
 
 # ── 决策阈值模式 ──────────────────────────────────────────
 # true  → 在基线模型验证集概率上搜索最优阈值（后续全程固定）

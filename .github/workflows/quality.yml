@@ -1,0 +1,26 @@
+name: quality
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Repository contract
+        run: python -m unittest discover -s tests
+      - name: Shell syntax
+        run: |
+          bash -n luban_start_main_LPMC.sh
+          bash -n luban_start_main_swissmetro.sh
+          bash -n luban_start_sensitivity_LPMC.sh
+          bash -n luban_start_sensitivity_swissmetro.sh
+          bash -n luban_start_ablation_LPMC.sh
+          bash -n luban_start_ablation_swissmetro.sh
+      - name: Python syntax
+        run: python -m compileall -q llm utils step3_iterative step4_direct

@@ -5,7 +5,7 @@ step3_iterative/llm_propose_round.py —— LLM 迭代特征提案（单独进�
 功能：从 state.json 读取上下文（含上一轮 context_hint），调用本地 LLM 生成特征提案，
       将结果（name / expression / reason）序列化为 proposals_round_{N}.json。
 
-运行时机：由 luban_start_step3.sh 在每轮 Phase ml_round 完成后调用。
+运行时机：由主实验、灵敏度分析或消融实验 launcher 在每轮 Phase ml_round 完成后调用。
 运行环境：srui310_qwen（需要 PyTorch / Transformers / Qwen）。
 """
 

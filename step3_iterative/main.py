@@ -1,5 +1,5 @@
 """
-step3_iterative/main.py —— 实验三：LLM 迭代特征构建 + 逻辑回归（双层循环）
+step3_iterative/main.py —— TRAIL：LLM 迭代特征构建 + 逻辑回归
 ============================================================================
 
 实验设计
@@ -785,7 +785,7 @@ def _build_equation_info(
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="实验三：LLM 迭代特征构建 + LR")
+    parser = argparse.ArgumentParser(description="TRAIL：LLM 迭代特征构建 + LR")
     parser.add_argument(
         "--config",
         default=os.path.join(os.path.dirname(__file__), "config.yaml"),

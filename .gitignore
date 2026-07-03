@@ -22,6 +22,7 @@ Thumbs.db
 Desktop.ini
 .vscode/
 .idea/
+.claude/
 
 # Raw data: keep optional documentation/placeholders, ignore dataset contents
 data/*
@@ -32,6 +33,7 @@ data/*
 
 # Experiment outputs
 results/
+_logs/
 
 # Common generated experiment artifacts
 *.log
