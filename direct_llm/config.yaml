@@ -1,0 +1,47 @@
+# Direct LLM defaults used by the paper's main comparison.
+
+data_dir: "../data/example"
+fillna_strategy: median
+
+split:
+  total_n: 8000
+  val_ratio: 0.20
+  test_ratio: 0.10
+  random_state: 42
+
+feature_selection:
+  enabled: false
+  method: mutual_info
+  top_k: 30
+
+use_few_shot: true
+use_rag: true
+
+n_test_samples: 0
+eval_random_state: 123
+progress_interval: 20
+
+threshold_search:
+  enabled: false
+  fixed_threshold: 0.5
+  metric: f1_positive
+  n_train_samples: 400
+  random_state: 77
+
+few_shot:
+  frac: 0.001
+  random_state: 99
+
+rag:
+  top_k: 3
+  max_features: 500
+  retrieval_method: embedding
+  embedding_model: "BAAI/bge-small-zh-v1.5"
+
+llm:
+  backend: "transformers"
+  model_name_or_path: "Qwen/Qwen3.5-9B"
+  torch_dtype: "auto"
+  device: "auto"
+  max_new_tokens: 512
+  temperature: 0.0

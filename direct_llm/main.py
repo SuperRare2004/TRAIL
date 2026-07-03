@@ -1,37 +1,4 @@
-"""
-step4_direct/main.py —— Direct LLM baseline
-=============================================
-
-实验设计
---------
-LLM 对每条样本构建自然语言 Prompt，直接输出司机接单概率，
-不依赖任何传统分类器。
-
-通过 config.yaml 中的两个布尔开关控制 Prompt 内容：
-  use_few_shot : 是否在 Prompt 中加入来自训练集的正/负例示例
-  use_rag      : 是否在 Prompt 中加入检索的领域知识
-                 （检索后端由 rag.retrieval_method 决定：tfidf 或 embedding）
-
-两个开关自由组合，等价效果如下：
-  false + false → zero_shot    （纯零样本）
-  true  + false → few_shot
-  false + true  → rag
-  true  + true  → few_shot_rag
-
-无泄露保证
-----------
-· Few-shot 示例：仅从训练集采样，val/test 样本不参与；
-· RAG 知识库（统计摘要）：仅使用训练集数据构建；
-· 测试集：全程不可见，仅在最终评估时使用一次。
-
-流程
-----
- 1. 加载数据 + 三划分
- 2. 按开关决定是否构建 RAG 知识库（仅用训练集）
- 3. 按开关决定是否构建 few-shot 示例池（仅从训练集采样）
- 4. 对验证集和测试集分别：逐样本 LLM 推理 → 概率输出 → 评估
- 5. 保存结果
-"""
+"""Implementation details are documented by the public API and repository guide."""
 
 from __future__ import annotations
 
@@ -72,7 +39,7 @@ from llm import LocalLLMClient, KnowledgeBase
 
 
 # ============================================================
-# 命令行参数
+
 # ============================================================
 
 def parse_args() -> argparse.Namespace:
@@ -155,7 +122,7 @@ def parse_args() -> argparse.Namespace:
 
 
 # ============================================================
-# 样本自然语言格式化
+
 # ============================================================
 
 def _format_sample(
@@ -179,7 +146,7 @@ def _format_sample(
 
 
 # ============================================================
-# Prompt 特征精简
+
 # ============================================================
 
 def select_prompt_features(
@@ -189,14 +156,14 @@ def select_prompt_features(
     top_k: int,
     method: str = "mutual_info",
 ) -> list[str]:
-    """
-    在训练集上对特征评分，返回前 top_k 个特征名（保持原始列顺序）。
+    """Implementation details are documented by the public API and repository guide."""
 
-    参数
-    ----
-    method : "mutual_info"（互信息，捕捉非线性）| "pearson"（绝对相关系数，更快）
-    top_k  : 保留数量；≥ 总特征数时直接返回全部特征
-    """
+
+
+
+
+
+
     if top_k >= len(available_cols):
         print(f"  [特征精简] top_k={top_k} ≥ 总特征数 {len(available_cols)}，跳过精简")
         return available_cols
@@ -223,7 +190,7 @@ def select_prompt_features(
 
 
 # ============================================================
-# Few-shot 示例构建
+
 # ============================================================
 
 def build_few_shot_examples(
@@ -233,11 +200,11 @@ def build_few_shot_examples(
     field_descriptions: dict[str, str],
     frac: float,
 ) -> list[dict]:
-    """
-    取训练集前 frac 比例的样本作为 few-shot 示例（训练集已按 random_state+1 确定性打乱，
-    直接取前缀保证 few-shot ⊆ 训练集，且与 step1-3 的训练集具有相同的嵌套关系）。
-    返回 [{"desc": str, "label": int}, ...] 的列表。
-    """
+    """Implementation details are documented by the public API and repository guide."""
+
+
+
+
     n = max(1, round(frac * len(X_train_raw)))
     X_few = X_train_raw.iloc[:n]
     y_few = y_train.iloc[:n]
@@ -259,7 +226,7 @@ def _format_few_shot_context(
     labels: dict[str, str],
     target_col: str,
 ) -> str:
-    """将 few-shot 示例格式化为 Prompt 段落。"""
+    """Implementation details are documented by the public API and repository guide."""
     if not examples:
         return ""
     pos_lbl  = labels.get("positive",    "positive class")
@@ -283,22 +250,22 @@ def _format_few_shot_context(
 
 
 # ============================================================
-# 单样本 LLM 推理
+
 # ============================================================
 
 def _parse_prob_from_reply(reply: str) -> tuple[float | None, str]:
-    """
-    从 LLM 原始回复中提取概率值，依次尝试 4 种方法。
-    返回 (prob, reason)；若全部失败返回 (None, "")。
-    """
-    # 辅助：从已解析的 dict 里提取概率
+    """Implementation details are documented by the public API and repository guide."""
+
+
+
+
     def _from_dict(d: dict):
         for key in ["probability", "prob", "p", "score", "prediction"]:
             if key in d:
                 return max(0.0, min(1.0, float(d[key]))), str(d.get("reason", d.get("分析", "")))
         return None, ""
 
-    # 方法 1：直接 JSON
+
     try:
         result = json.loads(reply)
         if isinstance(result, dict):
@@ -308,7 +275,7 @@ def _parse_prob_from_reply(reply: str) -> tuple[float | None, str]:
     except (json.JSONDecodeError, TypeError, ValueError):
         pass
 
-    # 方法 2：提取 ```json … ``` 代码块
+
     m = re.search(r"```(?:json)?\s*([\s\S]*?)```", reply)
     if m:
         try:
@@ -320,7 +287,7 @@ def _parse_prob_from_reply(reply: str) -> tuple[float | None, str]:
         except (json.JSONDecodeError, TypeError, ValueError):
             pass
 
-    # 方法 3：找第一个 { … } 片段
+
     m = re.search(r"(\{[^{}]*\})", reply)
     if m:
         try:
@@ -332,8 +299,8 @@ def _parse_prob_from_reply(reply: str) -> tuple[float | None, str]:
         except (json.JSONDecodeError, TypeError, ValueError):
             pass
 
-    # 方法 4：从纯文本中正则提取概率数字
-    #   模式 A：probability/概率/接单概率 后面跟数字
+
+
     m = re.search(
         r'(?:probability|prob|接单概率|概率)[^\d]*([01](?:\.\d+)?|\.\d+)',
         reply, re.IGNORECASE,
@@ -343,7 +310,7 @@ def _parse_prob_from_reply(reply: str) -> tuple[float | None, str]:
             return max(0.0, min(1.0, float(m.group(1)))), ""
         except ValueError:
             pass
-    #   模式 B：回复里第一个独立的 0.xx 数字
+
     m = re.search(r'\b(0\.\d{1,4}|1\.0+|0\.0+)\b', reply)
     if m:
         try:
@@ -368,19 +335,19 @@ def predict_one(
     percentile_context: str = "",
     system_message: str = "",
 ) -> dict:
-    """
-    对单条样本构建 Prompt 并调用 LLM，返回 {"probability": float, "reason": str}。
+    """Implementation details are documented by the public API and repository guide."""
 
-    Prompt 结构（注入顺序经过设计，信息由粗到细）：
-      [角色设定]
-      [① 统计摘要]         ← 始终包含（整体接单率 + 关键特征均值对比）
-      [② 精准 Slice 命中]  ← use_rag=True 时：当前样本所在格的精确历史接单率
-      [③ RAG 背景知识]     ← use_rag=True 时：检索的领域知识 + 分组统计（TF-IDF 或 Embedding）
-      [Few-shot 示例]       ← use_few_shot=True 时
-      [④ 样本分位数快照]   ← use_rag=True 时：各关键特征的分位位置 P 值
-      [待预测样本]
-      [任务指令]
-    """
+
+
+
+
+
+
+
+
+
+
+
     sample_desc   = _format_sample(sample, feature_cols, field_descriptions)
     few_shot_text = _format_few_shot_context(few_shot_examples, labels, target_col)
     pos_lbl = labels.get("positive", "positive class")
@@ -415,7 +382,7 @@ def predict_one(
 
     prob, reason = _parse_prob_from_reply(reply)
     if prob is None:
-        # 所有解析方法均失败，记录原始回复前 200 字以便诊断
+
         return {
             "probability": 0.5,
             "reason": f"Parse failed | raw reply: {reply[:200]}",
@@ -424,7 +391,7 @@ def predict_one(
 
 
 # ============================================================
-# 数据集评估
+
 # ============================================================
 
 def evaluate_split(
@@ -446,12 +413,12 @@ def evaluate_split(
     system_message: str = "",
     progress_interval: int = 20,
 ) -> dict:
-    """
-    在指定数据集上逐样本运行 LLM 推理，返回评估结果字典。
+    """Implementation details are documented by the public API and repository guide."""
 
-    n_samples : 0 表示使用全量；>0 则随机抽取该数量的样本。
-    threshold : 决策阈值（默认 0.5）。传入由 find_best_threshold 搜索得到的最优阈值。
-    """
+
+
+
+
     if n_samples > 0 and n_samples < len(X_raw):
         rng = np.random.default_rng(eval_random_state)
         sel_idx = rng.choice(X_raw.index, size=n_samples, replace=False)
@@ -469,20 +436,20 @@ def evaluate_split(
     _first_fail_reason: str  = ""
 
     for i, (_, row) in enumerate(X_eval.iterrows()):
-        # ── 构建三类 RAG 上下文（kb 为 None 时全部置空）─────────────
+
         if kb is not None:
-            # ③ 按需检索（TF-IDF 或 Embedding，取决于 retrieval_method）：
-            #    使用语义化「检索查询串」而非完整样本描述。
-            #    build_retrieval_query 将样本映射为"时段=晚高峰|价格=高价|..."
-            #    比直接传 _format_sample 更精准，避免低频字段值污染检索权重。
+
+
+
+
             rag_ctx = kb.format_context(
                 kb.build_retrieval_query(row), top_k=rag_top_k
             )
-            # ② 精准 Slice 命中：在查找表中直接定位当前样本所在格子的接单率
-            #    无需 TF-IDF，直接按 bucket 标签查表，O(1) 查找
+
+
             slice_ctx = kb.get_sample_slice_context(row)
-            # ④ 样本分位数快照：计算关键特征相对训练集的百分位排名
-            #    用 np.searchsorted 快速计算，推理开销可忽略
+
+
             pct_ctx = kb.get_sample_percentile_context(row)
         else:
             rag_ctx   = ""
@@ -503,7 +470,7 @@ def evaluate_split(
             if not _first_fail_reason:
                 _first_fail_reason = res["reason"]
 
-        # 推理完成后打印进度（每 progress_interval 条打印一次，最后一条必打）
+
         done = i + 1
         if done % progress_interval == 0 or done == len(X_eval):
             print(f"  进度：{done}/{len(X_eval)}", flush=True)
@@ -553,7 +520,7 @@ def evaluate_split(
 
 
 # ============================================================
-# 主流程
+
 # ============================================================
 
 def main() -> None:
@@ -581,7 +548,7 @@ def main() -> None:
         else os.path.normpath(os.path.join(os.path.dirname(args.config), data_dir_raw))
     )
     _run_ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    output_dir = args.output_dir or os.path.join(ROOT, "results", _run_ts, "step4_direct")
+    output_dir = args.output_dir or os.path.join(ROOT, "results", _run_ts, "direct_llm")
     os.makedirs(output_dir, exist_ok=True)
 
     split_cfg    = cfg.get("split", {})
@@ -601,7 +568,7 @@ def main() -> None:
     threshold_metric  = ts_cfg.get("metric", "f1_positive")
     threshold_fixed   = ts_cfg.get("fixed_threshold", 0.5)
 
-    # 根据开关推导模式名（仅用于日志和输出文件命名）
+
     if use_few_shot and use_rag:
         mode_name = "few_shot_rag"
     elif use_few_shot:
@@ -612,14 +579,14 @@ def main() -> None:
         mode_name = "zero_shot"
 
     print("=" * 60)
-    print("  实验四：LLM 直接预测")
+    print("  Direct LLM baseline")
     print("=" * 60)
     print(f"  use_few_shot = {use_few_shot}")
     print(f"  use_rag      = {use_rag}")
     print(f"  模式         = {mode_name}")
     print(f"  测试集样本数：{n_test or '全量'}")
 
-    # ── 1. 加载数据 + 三划分 ────────────────────────────────
+
     field_descriptions, domain_knowledge, labels, rag_config = load_description(data_dir)
     sys_msg: str = labels.get("system_message", "")
     split: DataSplit = load_and_split(
@@ -632,8 +599,8 @@ def main() -> None:
     )
     print_split_info(split)
 
-    # ── 1b. Prompt 特征精简（防止 context window 超限）────────
-    # CLI 参数优先级高于 config
+
+
     fs_enabled = fs_cfg.get("enabled", False)
     if args.feature_selection is not None:
         fs_enabled = args.feature_selection
@@ -655,18 +622,18 @@ def main() -> None:
         prompt_feature_cols = split.available_cols
         print(f"\n[特征精简] 已关闭，全部 {len(prompt_feature_cols)} 个特征送入 Prompt")
 
-    # ── 2. 加载 LLM ──────────────────────────────────────────
+
     print("\n[LLM] 正在加载本地模型（首次运行需下载权重）...")
     client = LocalLLMClient(llm_cfg)
 
-    # ── 3. 构建统计摘要 + RAG 知识库 ────────────────────────────
+
     #
-    # 统计摘要（接单率先验 + 关键特征均值对比）始终注入 Prompt，
-    # 无论 use_rag 是否开启，因为它是 LLM 判断"不接单为主"的关键依据。
-    # 检索层（TF-IDF 或 Embedding）、Slice 命中、分位数快照仅在 use_rag=True 时启用。
-    # 检索后端由 rag.retrieval_method 决定：
-    #   tfidf     — TF-IDF + 余弦相似度（默认）
-    #   embedding — 句向量 + 余弦相似度（需 sentence-transformers）
+
+
+
+
+
+
     train_df = split.X_train_raw.copy()
     train_df[split.target_col] = split.y_train.values
 
@@ -705,7 +672,7 @@ def main() -> None:
     stats_context: str = kb_stats.format_always_include()
     kb: Optional[KnowledgeBase] = kb_stats if use_rag else None
 
-    # ── 4. 构建 few-shot 示例池（仅从训练集采样，use_few_shot=true 时）──
+
     few_shot_examples: list[dict] = []
     if use_few_shot:
         print("\n[Few-shot] 从训练集采样示例...")
@@ -717,11 +684,11 @@ def main() -> None:
             frac=few_shot_cfg.get("frac", 0.01),
         )
 
-    # ── 5. 阈值标定（在验证集上推理，严格无泄露）──────────────
+
     rag_top_k = rag_cfg.get("top_k", 3)
 
     if threshold_enabled:
-        n_val_thresh = ts_cfg.get("n_val_samples", 0)  # 0=全量验证集
+        n_val_thresh = ts_cfg.get("n_val_samples", 0)
         thresh_rs    = ts_cfg.get("random_state", 77)
         print(f"\n[阈值搜索] 在验证集上进行 LLM 推理以标定阈值（n={n_val_thresh or '全量'}）...")
         thresh_result = evaluate_split(
@@ -753,7 +720,7 @@ def main() -> None:
         best_threshold = threshold_fixed
         print(f"\n[阈值搜索] 禁用，使用固定阈值 {threshold_fixed}")
 
-    # ── 6. 测试集最终评估（唯一正式结果）────────────────────
+
     test_result = evaluate_split(
         client=client,
         X_raw=split.X_test_raw,
@@ -777,9 +744,9 @@ def main() -> None:
     print(f"\n测试集分类报告（阈值 = {best_threshold:.3f}）：")
     print(test_result["classification_report"])
 
-    # ── 7. 保存结果 ──────────────────────────────────────────
+
     metadata = {
-        "experiment":              "step4_direct",
+        "experiment":              "direct_llm",
         "mode":                    mode_name,
         "use_few_shot":            use_few_shot,
         "use_rag":                 use_rag,
@@ -794,7 +761,7 @@ def main() -> None:
     }
     save_results_json(test_result, os.path.join(output_dir, "test_results.json"), metadata)
 
-    # 复现 evaluate_llm 内部的采样顺序，确保与 probabilities/y_true 下标对齐
+
     _sample_indices = [int(x.strip()) for x in args.sample_indices.split(",") if x.strip()] \
         if getattr(args, "sample_indices", "") else []
     if _sample_indices:
@@ -808,7 +775,7 @@ def main() -> None:
                           test_result["probabilities"], best_threshold, _sample_indices)
 
     print(f"\n{'=' * 60}")
-    print(f"  实验四完成！模式={mode_name}")
+    print(f"  Direct LLM completed. mode={mode_name}")
     print(f"  AUC={test_result['auc']:.4f}  PR-AUC={test_result['pr_auc']:.4f}"
           f"  正类F1={test_result['pos_f1']:.4f}  阈值={best_threshold:.4f}")
     print(f"  结果已保存至：{output_dir}")

@@ -1,0 +1,65 @@
+# TRAIL defaults used by the paper's main comparison.
+
+data_dir: "../data/example"
+fillna_strategy: median
+
+split:
+  total_n: 8000
+  val_ratio: 0.20
+  test_ratio: 0.10
+  random_state: 42
+
+feature_selection:
+  correlation_threshold: 0.85
+  mi_threshold: 0.005
+  vif_threshold: 5.0
+  l1_C: 0.1
+  base_redundancy_policy: protect_base
+
+llm:
+  backend: "transformers"
+  model_name_or_path: "Qwen/Qwen3.5-9B"
+  torch_dtype: "auto"
+  device: "auto"
+  max_new_tokens: 4096
+  temperature: 0.0
+
+feature_skill:
+  max_proposals: 9
+  min_train_corr: 0.02
+  corr_redundancy_threshold: 0.85
+  allow_recursive_features: false
+
+inner_loop:
+  max_rounds: 2
+  early_stop: false
+
+outer_loop:
+  max_rounds: 2
+  prune_max_remove: 3
+
+oversampling:
+  method: smote
+  k_neighbors: 5
+  sampling_strategy: auto
+
+class_imbalance:
+  pos_weight: 1
+  C: 1.0
+  l1_class_weight: balanced
+
+model_save:
+  enabled: true
+  best_metric: val_f1_positive
+
+threshold_search:
+  enabled: false
+  fixed_threshold: 0.5
+  metric: f1_positive
+  candidates: [0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85]
+
+model:
+  max_iter: 1000
+  solver: lbfgs
+  random_state: 42
+  device: gpu

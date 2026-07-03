@@ -1,16 +1,16 @@
-"""
-utils/metrics.py —— 统一模型初始化、超参搜索、阈值搜索与评估
-================================================================
+"""Implementation details are documented by the public API and repository guide."""
 
-对外接口
---------
-init_lr_model()        : 按设备（CPU/GPU）初始化逻辑回归模型
-find_best_threshold()  : 在验证集上搜索最优决策阈值
-search_best_hparams()  : 联合搜索 pos_weight × C（以 PR-AUC 或 ROC-AUC 评分）
-evaluate_lr()          : 模型评估，含 PR-AUC / 正类精确指标 / 可选阈值
-print_lr_report()      : 控制台打印评估报告
-save_results_json()    : 将结果序列化保存为 JSON 文件
-"""
+
+
+
+
+
+
+
+
+
+
+
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ from sklearn.metrics import (
 
 
 # ============================================================
-# 模型初始化
+
 # ============================================================
 
 def init_lr_model(
@@ -44,16 +44,16 @@ def init_lr_model(
     random_state: int = 42,
     C: float = 1.0,
 ) -> tuple:
-    """
-    按设备类型初始化逻辑回归模型。
+    """Implementation details are documented by the public API and repository guide."""
 
-    class_weight 接受三种格式：
-      "balanced"         — sklearn 自动按类频率计算权重（适合中等不平衡）
-      None               — 不加权，样本权重全为 1
-      {0: 1, 1: N}       — 手动指定，正类权重为 N（适合搜索阶段）
 
-    device == "gpu"：尝试导入 RAPIDS cuML；若未安装则自动回退到 CPU。
-    """
+
+
+
+
+
+
+
     if device == "gpu":
         try:
             from cuml.linear_model import LogisticRegression as CuLR  # noqa: PLC0415
@@ -81,7 +81,7 @@ def init_lr_model(
 
 
 # ============================================================
-# 阈值搜索
+
 # ============================================================
 
 THRESHOLD_METRICS = (
@@ -98,7 +98,7 @@ def _score_at_threshold(
     y_pred: np.ndarray,
     metric: str,
 ) -> float:
-    """给定预测标签，计算指定 metric 的得分。"""
+    """Implementation details are documented by the public API and repository guide."""
     if metric == "f1_positive":
         return float(f1_score(y_true, y_pred, pos_label=1, zero_division=0))
     if metric == "recall_positive":
@@ -122,28 +122,28 @@ def find_best_threshold(
     candidates: list | None = None,
     n_steps: int = 199,
 ) -> float:
-    """
-    在验证集上搜索使目标指标最大的决策阈值。
+    """Implementation details are documented by the public API and repository guide."""
 
-    参数
-    ----
-    y_true     : 真实标签（0/1 数组）
-    y_prob     : 正类预测概率（连续值 0~1）
-    metric     : 优化目标函数（见 THRESHOLD_METRICS 文档字符串）：
-                 "f1_positive"       — 正类 F1（默认，推荐）
-                 "recall_positive"   — 正类召回率
-                 "precision_positive"— 正类精确率
-                 "f_beta2_positive"  — 正类 F-beta（β=2，召回优先）
-                 "f1_macro"          — 宏平均 F1
-    candidates : 离散候选阈值列表（如 [0.15, 0.2, ..., 0.85]）；
-                 提供时在此列表中选最优，忽略 n_steps；
-                 不提供时在 [0.01, 0.99] 均匀采样 n_steps 个候选值。
-    n_steps    : candidates 为 None 时生效，候选阈值数量（默认 199）
 
-    返回
-    ----
-    float: 使目标指标最大的阈值
-    """
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     if candidates is not None:
         thresholds = [float(t) for t in candidates]
     else:
@@ -158,15 +158,15 @@ def find_best_threshold(
 
 
 def parse_class_weight(pos_weight) -> None | str | dict:
-    """
-    将 config 中的 pos_weight 值解析为 sklearn class_weight 格式。
+    """Implementation details are documented by the public API and repository guide."""
 
-    格式规则
-    --------
-    1 / None / "null" / "none" → None（不加权，所有样本权重相等）
-    "balanced"                  → "balanced"（sklearn 自动按类频率平衡）
-    N（整数/浮点 > 1）          → {0: 1, 1: N}（正类权重为 N 倍）
-    """
+
+
+
+
+
+
+
     if pos_weight in (None, "null", "none", "None"):
         return None
     if isinstance(pos_weight, str) and pos_weight.lower() == "balanced":
@@ -178,7 +178,7 @@ def parse_class_weight(pos_weight) -> None | str | dict:
 
 
 # ============================================================
-# 联合超参搜索：pos_weight × C
+
 # ============================================================
 
 def search_best_hparams(
@@ -195,30 +195,30 @@ def search_best_hparams(
     solver: str = "lbfgs",
     random_state: int = 42,
 ) -> tuple:
-    """
-    在验证集上联合搜索 (pos_weight, C)，以 hparam_metric 评分。
+    """Implementation details are documented by the public API and repository guide."""
 
-    使用阈值无关指标（pr_auc / roc_auc）评分，避免搜索阶段引入阈值选择偏差。
-    最优阈值在确定最终模型后另行由 find_best_threshold() 搜索。
 
-    参数
-    ----
-    X_train / y_train   : 训练集（用于 fit 每个候选模型）。
-    X_val   / y_val     : 验证集（用于评分，严格无泄露）。
-    pos_weight_grid : 正类权重候选值列表（int/float 或特殊值 "balanced"）。
-                      1 → class_weight=None（不加权）；
-                      2, 4, 8, ... → {0: 1, 1: N}（正类权重为 N）；
-                      "balanced" → sklearn 自动平衡。
-    C_grid          : 正则化强度倒数候选（越小正则越强）。
-    hparam_metric   : 评分指标，可选：
-                      "pr_auc"  — PR 曲线下面积（推荐，正类稀少时更敏感）
-                      "roc_auc" — ROC-AUC
 
-    返回
-    ----
-    (best_class_weight, best_C, best_val_score)
-    best_class_weight: None | "balanced" | {0: 1, 1: N}
-    """
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     try:
         from tqdm import tqdm as _tqdm  # noqa: PLC0415
         _has_tqdm = True
@@ -288,7 +288,7 @@ def search_best_hparams(
 
 
 # ============================================================
-# 模型评估
+
 # ============================================================
 
 def evaluate_lr(
@@ -299,31 +299,31 @@ def evaluate_lr(
     split_name: str = "",
     threshold: float = 0.5,
 ) -> dict:
-    """
-    评估已训练的逻辑回归模型，返回结构化结果字典。
+    """Implementation details are documented by the public API and repository guide."""
 
-    参数
-    ----
-    threshold : 决策阈值（默认 0.5）。
-                传入 find_best_threshold() 搜索得到的最优阈值以反映真实决策性能。
 
-    返回字典字段
-    ------------
-    split               : str   — 数据集名称
-    auc                 : float — ROC-AUC（阈值无关，反映整体排序能力）
-    pr_auc              : float — PR-AUC / Average Precision（正类稀少时比 ROC-AUC 更敏感）
-    pos_precision       : float — 正类精确率（预测为正类中真正为正类的比例）
-    pos_recall          : float — 正类召回率（实际正类中被预测到的比例）
-    pos_f1              : float — 正类 F1
-    accuracy            : float — 整体准确率
-    f1_macro            : float — 宏平均 F1
-    chosen_threshold    : float — 实际使用的决策阈值
-    classification_report : str
-    confusion_matrix    : list[list[int]]
-    n_pos / n_neg / n_samples : int
-    feature_cols        : list[str]
-    coef_df             : pd.DataFrame | None
-    """
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     X_feat = X_s[feature_cols] if isinstance(X_s, pd.DataFrame) else X_s
     y_prob = np.asarray(model.predict_proba(X_feat))[:, 1]
     y_true = np.asarray(y).ravel()
@@ -372,11 +372,11 @@ def evaluate_lr(
 
 
 # ============================================================
-# 控制台打印
+
 # ============================================================
 
 def print_lr_report(results: dict, experiment_name: str = "") -> None:
-    """格式化打印评估结果，含 PR-AUC 与正类精确指标。"""
+    """Implementation details are documented by the public API and repository guide."""
     split = results.get("split", "")
     title = (
         f"  评估结果 - {experiment_name} / {split}"
@@ -411,7 +411,7 @@ def print_lr_report(results: dict, experiment_name: str = "") -> None:
 
 
 # ============================================================
-# JSON 结果保存
+
 # ============================================================
 
 def save_results_json(
@@ -419,12 +419,12 @@ def save_results_json(
     output_path: str,
     extra_metadata: dict | None = None,
 ) -> None:
-    """
-    将评估结果序列化保存为 JSON 文件。
+    """Implementation details are documented by the public API and repository guide."""
 
-    非 JSON 可序列化的字段（coef_df 等）自动转换；
-    extra_metadata 中的内容会合并到结果中。
-    """
+
+
+
+
     def _convert(obj):
         if isinstance(obj, np.integer):
             return int(obj)
@@ -465,13 +465,13 @@ def save_sample_cases(
     threshold: float,
     sample_indices: "list[int]",
 ) -> None:
-    """将指定位置的测试集样本保存为 sample_cases.csv。
+    """Implementation details are documented by the public API and repository guide."""
 
-    sample_indices 中的 i 对应 X_raw.iloc[i] / y_true[i] / probabilities[i]，
-    即与 test_results.json 中 probabilities/y_true 的下标完全对齐。
-    越界索引自动跳过并打印警告。
-    """
-    import pandas as pd  # 避免循环导入
+
+
+
+
+    import pandas as pd
     if not sample_indices:
         return
 
@@ -494,7 +494,7 @@ def save_sample_cases(
         return
 
     df   = pd.DataFrame(rows)
-    # sample_idx 放最前面
+
     cols = ["sample_idx"] + [c for c in df.columns if c != "sample_idx"]
     df[cols].to_csv(os.path.join(output_dir, "sample_cases.csv"), index=False)
     print(f"[sample_cases] 已保存 {len(df)} 条样本至：{os.path.join(output_dir, 'sample_cases.csv')}")

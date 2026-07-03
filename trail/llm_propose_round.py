@@ -1,13 +1,13 @@
-"""
-step3_iterative/llm_propose_round.py —— LLM 迭代特征提案（单独进程，srui310_qwen 环境）
-==========================================================================================
+"""Implementation details are documented by the public API and repository guide."""
 
-功能：从 state.json 读取上下文（含上一轮 context_hint），调用本地 LLM 生成特征提案，
-      将结果（name / expression / reason）序列化为 proposals_round_{N}.json。
 
-运行时机：由主实验、灵敏度分析或消融实验 launcher 在每轮 Phase ml_round 完成后调用。
-运行环境：srui310_qwen（需要 PyTorch / Transformers / Qwen）。
-"""
+
+
+
+
+
+
+
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from llm import LocalLLMClient, FeatureSkill
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Step3 LLM 迭代特征提案")
+    parser = argparse.ArgumentParser(description="TRAIL LLM 迭代特征提案")
     parser.add_argument("--config", required=True, help="config.yaml 路径")
     parser.add_argument("--state-dir", required=True, help="阶段交接目录")
     parser.add_argument("--round", type=int, required=True, help="当前迭代轮次（从 1 开始）")
@@ -48,7 +48,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
 
-    # ── 加载交接状态 ──────────────────────────────────────────
+
     state_path = os.path.join(args.state_dir, "state.json")
     if not os.path.exists(state_path):
         raise FileNotFoundError(f"state.json 不存在: {state_path}，请先运行 Phase init（srui310）")
@@ -68,7 +68,7 @@ def main() -> None:
     data_dir = state["data_dir"]
     field_descriptions, _, labels, _ = load_description(data_dir)
 
-    # ── 读取上一轮的 context_hint（如有） ────────────────────
+
     context_hint = ""
     context_hint_path = os.path.join(args.state_dir, "context_hint.txt")
     if os.path.exists(context_hint_path):
@@ -76,13 +76,13 @@ def main() -> None:
             context_hint = f.read().strip()
 
     print("=" * 60)
-    print(f"  Step3 Phase llm：第 {round_num} 轮 LLM 特征提案（srui310_qwen）")
+    print(f"  TRAIL Phase llm：第 {round_num} 轮 LLM 特征提案（srui310_qwen）")
     print(f"  可用候选列：{len(available_cols)} 个")
     if context_hint:
         print(f"  上轮反馈：已加载（{len(context_hint)} 字符）")
     print("=" * 60)
 
-    # ── 初始化 LLM ───────────────────────────────────────────
+
     print("\n[LLM] 正在加载本地模型（首次运行需下载权重）...")
     client = LocalLLMClient(llm_cfg)
     _max_proposals = (
@@ -97,7 +97,7 @@ def main() -> None:
         enable_thinking=args.proposal_enable_thinking,
     )
 
-    # ── LLM 提案 ──────────────────────────────────────────────
+
     print(f"\n[LLM] 发起第 {round_num} 轮特征提案...")
     proposals = skill.propose(
         available_cols=available_cols,
@@ -107,7 +107,7 @@ def main() -> None:
         round_num=round_num,
     )
 
-    # ── 保存提案 ──────────────────────────────────────────────
+
     proposals_data = [
         {"name": p.name, "expression": p.expression, "reason": p.reason}
         for p in proposals

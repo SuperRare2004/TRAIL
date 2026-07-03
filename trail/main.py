@@ -1,105 +1,105 @@
-"""
-step3_iterative/main.py —— TRAIL：LLM 迭代特征构建 + 逻辑回归
-============================================================================
+"""Implementation details are documented by the public API and repository guide."""
 
-实验设计
---------
-在实验一的基线特征集 F_base 基础上，通过 **双层嵌套循环** 迭代构建和剪枝特征：
 
-  外层循环（max_outer_rounds 轮）—— "提案 → 回归 → LLM剪枝" 大循环：
-    每个外层轮次包含完整的内层循环 + 一次 LLM 特征剪枝决策，
-    最后一个外层轮次跳过剪枝，直接进入最终评估。
 
-  内层循环（max_rounds 轮）—— LLM 多轮特征提案循环（原有逻辑）：
-    每轮：提案 → 执行表达式 → 联合大筛 → 直接更新 cumulative → 反馈给 LLM → 下一轮
-    支持三种停止条件：
-      (a) 达到 max_rounds 上限；
-      (b) 某轮 LLM 未返回任何提案；
-      (c) 某轮所有提案表达式均执行失败（无可用候选）。
 
-外层 LLM 剪枝（feature pruning）
----------------------------------
-内层循环结束后，训练中间逻辑回归模型，计算以下统计量，传给 LLM 进行特征剪枝决策：
-  · LR 系数（|coef|，反映线性重要性）
-  · 与目标的 Pearson |r| 和 Spearman |ρ|
-  · 互信息 MI（非线性关联强度）
-  · 特征间最大 Pearson |r|（冗余信号）
-  · 成对高相关特征对（|r| ≥ 0.5，协助 LLM 识别冗余）
-  · 历史外层剪枝记录
-设计参考：CAAFE (Hollmann et al., NeurIPS 2023)、FeatLLM (Han et al., 2024)、
-          OpenFE (Zhang et al., KDD 2023)、MLLM-FEA (2024)。
 
-特征筛选策略（联合大筛）
-------------------------
-每轮均对"F_base + 当前累积特征 + 本轮新候选"整体执行 select_features()（五步流程：
-零方差剔除 → 相关性过滤 → MI 显著性过滤 → VIF 过滤 → L1 精筛），参数与
-feature_selection 配置一致。筛选对全部特征对称生效：
-  · 非 F_base 的存活特征 → 更新为新的 cumulative_cols（前轮已接纳的特征若与
-    新特征冗余亦可被同步淘汰）；
-  · F_base 的存活子集 → 记为 base_cols（基础特征若与 LLM 特征冗余，同样可被剔除，
-    不再强制保留）；空集时回退完整 F_base 作为保护。
-无 CV 增益门控，筛选即接纳。最终阶段无需二次精筛，直接使用 base_cols + cumulative_cols 建模。
 
-设计决策：F_base 与 LLM 特征冗余时如何取舍（方案A vs 方案B）
-----------------------------------------------------------
-当某个 LLM 构造特征与某个基础特征 F_base 高度相关（如标准化/归一化变体、
-近似线性变换）时，二者只应保留其一，否则会一起入模，带来多重共线性、
-系数解释不稳定。对此有两种处理方式：
 
-  · 方案A —— F_base 不可删，只删 LLM 侧冗余
-    （config: feature_selection.base_redundancy_policy = "protect_base"）：
-    F_base 永远入模（实验三严格在实验一基线上做加法）。由于无条件塞回完整 F_base
-    会破坏联合大筛的 VIF 保证（往集合里加列只会抬高其余列的 VIF），本方案在
-    [完整 F_base ∪ 存活 LLM 特征] 上再跑一次“保护式 VIF”闸门：F_base 受保护、
-    永不删，只剔除与“受保护基线 ∪ 其它存活 LLM”多元共线（VIF > vif_threshold）的
-    LLM 衍生特征。VIF 是多元共线性度量，能识别“某 LLM 特征 ≈ 多个 F_base 的线性
-    组合（和/差/比/加权）”这类成对相关 (|r|) 看不出的共线性（旧成对实现的漏洞）。
-    改动小、基线恒定，删除方向恒为“强制留 F_base”，不由与目标相关性决定。
 
-  · 方案B —— 联合大筛对 F_base 同样生效（默认）
-    （config: feature_selection.base_redundancy_policy = "joint_filter"）：
-    select_features 的删除决策对“F_base + cumulative + 新候选”对称作用，
-    谁与目标相关性更低/更冗余就删谁，基础特征也可被剔除（仅在被清空时
-    回退完整 F_base 作为保护）。真正实现“联合筛选”，代价是 F_base 不再恒定，
-    论文中需说明基线特征可能被联合筛选部分替换/删除。
 
-两种方案由 config 的 feature_selection.base_redundancy_policy 切换（默认
-"joint_filter" 即方案B）。无论选哪种，均以 base_cols 记录最终保留的 F_base
-子集，所有建模拼接点统一使用 base_cols + cumulative_cols；拆分逻辑见
-_resolve_base_redundancy()。
 
-无泄露保证
-----------
-· 新特征表达式仅用原始字段值（无标签）计算；
-· select_features（含 MI、VIF、L1）：仅在训练集执行；
-· 新特征的标准化 scaler：仅在训练集上 fit；
-· 超参搜索（pos_weight × C）：在训练集上 k 折 CV 进行，迭代期间保持固定；
-· 中间模型训练（用于外层 LLM 剪枝）：仅使用训练集，不接触测试集；
-· 测试集：全程不可见，仅在最终评估时使用一次。
 
-流程（单进程完整模式）
-----------------------
- 1. 加载数据 + 二划分
- 2. StandardScaler（基础特征，训练集 fit）→ F_base 特征选择
- 3. 超参搜索（pos_weight × C）在 F_base + 训练集 CV 上进行
- 4. 基线 LR 训练 → cv_base（保存为参考基准）
- 5. 外层循环（最多 max_outer_rounds 轮）：
-    5a. 内层循环（最多 max_rounds 轮）：
-        i.   LLM 提案新特征（含上一轮反馈作为 context_hint）
-        ii.  表达式执行（train / test，无标签，无泄露）
-        iii. 新特征标准化（训练集 fit），加入全局特征池
-        iv.  联合大筛：select_features(F_base + cumulative + 本轮新候选)
-             → 更新 cumulative_cols（非基础存活特征）与 base_cols（基础存活特征）
-        v.   cumulative_cols / base_cols 直接全量更新（无 CV 门控）
-        vi.  判断内层停止条件
-    5b. 训练中间 LR 模型（base_cols + cumulative_cols），计算 CV ROC-AUC
-    5c. 计算每个特征的统计量（LR系数、Pearson|r|、Spearman|ρ|、MI、特征间最大相关）
-    5d. [非最后一轮] 调用 LLM 进行特征剪枝 → 更新 cumulative_cols
-    5e. 判断外层停止条件（达到 max_outer_rounds）
- 6. 最终 LR 训练（base_cols + cumulative_cols，无二次精筛）
- 7. 阈值搜索（在最终模型的训练集 OOF 概率上）
- 8. 测试集最终评估 + 保存结果（含完整 iteration_logs + outer_loop_logs）
-"""
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 from __future__ import annotations
 
@@ -137,28 +137,28 @@ from utils import (
     select_features,
 )
 from llm import LocalLLMClient, FeatureSkill, FeatureProposal, recompute_prior_features
-# protect_base 模式下对 [F_base ∪ 存活 LLM] 做保护式 VIF 闸门，复用大筛的 VIF 实现
-from utils.feature_selection import _step3_vif_filter
+
+from utils.feature_selection import _vif_filter
 
 
 # ============================================================
-# 迭代日志数据类
+
 # ============================================================
 
 @dataclass
 class IterationLog:
-    """
-    记录内层循环每一轮的关键信息，供后续论文写作和消融分析。
+    """Implementation details are documented by the public API and repository guide."""
 
-    Attributes
-    ----------
-    round_num           : 内层第几轮（从 1 开始；每个外层轮次独立计数）
-    proposed_count      : LLM 提案数量
-    executable_count    : 表达式执行成功数量
-    accepted_cols       : 本轮经联合大筛新增的特征名列表
-    cumulative_new_cols : 截至本轮，累积接受的全部新特征名列表
-    stopped_reason      : 若在本轮触发停止条件，记录原因；否则为 ""
-    """
+
+
+
+
+
+
+
+
+
+
     outer_round:          int
     round_num:            int
     proposed_count:       int
@@ -170,19 +170,19 @@ class IterationLog:
 
 @dataclass
 class OuterLoopLog:
-    """
-    记录外层循环每一轮的关键信息（内层完成后的 LLM 剪枝决策）。
+    """Implementation details are documented by the public API and repository guide."""
 
-    Attributes
-    ----------
-    outer_round               : 外层第几轮（从 1 开始）
-    inner_rounds_done         : 本次外层循环执行了多少内层轮
-    val_auc_before_pruning    : 剪枝前中间模型的验证集 ROC-AUC
-    features_before_pruning   : 剪枝前的累积特征列表
-    features_after_pruning    : 剪枝后保留的特征列表
-    pruned_features           : 被 LLM 剪枝删除的特征列表
-    prune_reasons             : LLM 给出的各特征删除理由（dict: name → reason）
-    """
+
+
+
+
+
+
+
+
+
+
+
     outer_round:              int
     inner_rounds_done:        int
     val_auc_before_pruning:   float
@@ -193,11 +193,11 @@ class OuterLoopLog:
 
 
 # ============================================================
-# 辅助：class_weight 序列化 / 反序列化
+
 # ============================================================
 
 def _cw_to_pos_w(cw) -> int | str:
-    """sklearn class_weight → JSON-safe pos_weight 值。"""
+    """Implementation details are documented by the public API and repository guide."""
     if cw is None:
         return 1
     if cw == "balanced":
@@ -206,7 +206,7 @@ def _cw_to_pos_w(cw) -> int | str:
 
 
 def _pos_w_to_cw(pos_w):
-    """pos_weight 值 → sklearn class_weight。"""
+    """Implementation details are documented by the public API and repository guide."""
     if pos_w == "balanced":
         return "balanced"
     if pos_w == 1:
@@ -215,15 +215,15 @@ def _pos_w_to_cw(pos_w):
 
 
 # ============================================================
-# 辅助：data loading（各 phase 共用，保证 deterministic）
+
 # ============================================================
 
 def _load_split_and_scale(cfg: dict, data_dir: str, device: str, cache_path: str | None = None):
-    """
-    重新加载数据并拟合基础 StandardScaler。
-    因 random_state 固定，结果与 Phase init 完全一致（deterministic）。
-    返回 (split, X_train_s, X_val_s, X_test_s, base_scaler)。
-    """
+    """Implementation details are documented by the public API and repository guide."""
+
+
+
+
     split_cfg = cfg.get("split", {})
     split = load_and_split(
         data_dir=data_dir,
@@ -250,7 +250,7 @@ def _load_split_and_scale(cfg: dict, data_dir: str, device: str, cache_path: str
 
 
 # ============================================================
-# 辅助：iter_state 持久化
+
 # ============================================================
 
 def _save_iter_state(
@@ -264,8 +264,8 @@ def _save_iter_state(
     cumulative_cols = _unique_preserve_order(cumulative_cols)
     iter_state = {
         "cumulative_cols":   cumulative_cols,
-        # base_cols：联合大筛后存活的 F_base 子集（方案B：F_base 可被筛除）。
-        # 为 None 表示尚未经过大筛，下游读取时回退为完整 F_base。
+
+
         "base_cols":         _unique_preserve_order(base_cols) if base_cols is not None else None,
         "iteration_logs":    iteration_logs,
         "outer_loop_logs":   outer_loop_logs or [],
@@ -317,16 +317,16 @@ def _concat_unique_columns(parts: list[pd.DataFrame]) -> pd.DataFrame:
     return _drop_duplicate_columns(pd.concat(clean_parts, axis=1))
 
 
-# ── F_base 与 LLM 衍生特征冗余时的取舍策略 ──────────────────────────────
-# 由 config 的 feature_selection.base_redundancy_policy 选择（详见模块顶部
-# “设计决策：方案A vs 方案B”）：
-#   "joint_filter" —— 方案B：联合大筛对 F_base 同样生效，基础特征可被剔除。
-#   "protect_base" —— 方案A：F_base 永远保留，用保护式 VIF 删除与基线多元共线的 LLM 衍生特征。
+
+
+
+
+
 _BASE_REDUNDANCY_POLICIES = ("joint_filter", "protect_base")
 
 
 def _normalize_base_redundancy_policy(policy) -> str:
-    """规整冗余取舍策略名；未知值回退 joint_filter 并告警。"""
+    """Implementation details are documented by the public API and repository guide."""
     p = str(policy or "joint_filter").strip().lower()
     if p not in _BASE_REDUNDANCY_POLICIES:
         print(f"  [警告] 未知的 base_redundancy_policy='{policy}'，回退使用 'joint_filter'。"
@@ -345,27 +345,27 @@ def _resolve_base_redundancy(
     vif_threshold: float,
     log_prefix: str = "  ",
 ) -> tuple[list[str], list[str]]:
-    """
-    从联合大筛结果 filtered_cols 中拆分出最终的 (base_kept, new_cumulative)。
+    """Implementation details are documented by the public API and repository guide."""
 
-    policy="joint_filter"（方案B，默认）：
-        联合大筛对 F_base 同样生效。base_kept = 大筛存活的 F_base 子集（空集时回退
-        完整 F_base 作为保护）；new_cumulative = 大筛存活的全部非基础特征。
-        最终建模集 = base_kept ∪ new_cumulative = filtered_cols，已过联合 VIF，
-        无严重多重共线性。
 
-    policy="protect_base"（方案A）：
-        F_base 永远全保留（base_kept = 完整 F_base，删除方向恒为“强制留 F_base”，
-        不由与目标相关性决定）。由于无条件塞回完整 F_base（含被联合大筛剔除的基础
-        特征），filtered_cols 的联合 VIF 保证会被破坏——往集合里加列只会抬高其余列
-        的 VIF，永不降低。因此本分支在 [完整 F_base ∪ 存活 LLM 特征] 上再跑一次
-        “保护式 VIF”闸门（F_base 受保护、永不删，只删 VIF > vif_threshold 的 LLM
-        特征）。VIF 是多元共线性度量，能识别“某 LLM 特征 ≈ 多个 F_base 的线性组合
-        （和/差/比/加权）”这类成对相关 (|r|) 看不出的共线性——这正是旧成对实现的漏洞。
-        new_cumulative = 通过保护式 VIF 闸门的非基础特征。
 
-    控制台日志在本函数内按策略打印；调用方只需拿到两个列表即可。
-    """
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     f_base_set = set(F_base)
     filtered_set = set(filtered_cols)
     surviving_llm = _unique_preserve_order([c for c in filtered_cols if c not in f_base_set])
@@ -373,7 +373,7 @@ def _resolve_base_redundancy(
     if policy == "protect_base":
         base_kept = list(F_base)
         base_present = [c for c in F_base if c in candidate_train_df.columns]
-        # std≈0 的 LLM 列 VIF 无意义（常量列），按原行为直接保留，不进 VIF 校验
+
         llm_present = [c for c in surviving_llm
                        if c in candidate_train_df.columns
                        and float(candidate_train_df[c].std()) >= 1e-12]
@@ -381,11 +381,11 @@ def _resolve_base_redundancy(
 
         kept_llm = list(llm_present)
         if base_present and llm_present:
-            # 保护式 VIF：F_base 受保护（永不删），只剔除与“受保护基线 ∪ 其它存活 LLM”
-            # 多元共线（VIF > vif_threshold）的 LLM 衍生特征。
+
+
             X_chk = candidate_train_df[base_present + llm_present]
             kept_after_vif = set(
-                _step3_vif_filter(X_chk, vif_threshold, protected=set(base_present))
+                _vif_filter(X_chk, vif_threshold, protected=set(base_present))
             )
             kept_llm = [c for c in llm_present if c in kept_after_vif]
             dropped_redundant = [c for c in llm_present if c not in kept_after_vif]
@@ -394,12 +394,12 @@ def _resolve_base_redundancy(
                       f"剔除 {len(dropped_redundant)} 个与基础特征多元共线的 LLM 衍生特征："
                       f"{dropped_redundant}")
 
-        # 保持 surviving_llm 的原始顺序输出（VIF 存活 + 跳过校验的常量列）
+
         _kept_set = set(kept_llm) | set(llm_skipped)
         new_cumulative = [c for c in surviving_llm if c in _kept_set]
         return base_kept, _unique_preserve_order(new_cumulative)
 
-    # joint_filter（默认）：联合大筛对 F_base 同样生效。
+
     base_kept = [c for c in F_base if c in filtered_set]
     if not base_kept:
         print(f"{log_prefix}[保护] 联合大筛剔除了全部 F_base 特征，回退保留完整 F_base。")
@@ -411,7 +411,7 @@ def _resolve_base_redundancy(
 
 
 # ============================================================
-# 外层循环辅助函数（特征剪枝）
+
 # ============================================================
 
 def _compute_feature_stats(
@@ -422,25 +422,25 @@ def _compute_feature_stats(
     F_base: list[str],
     proposal_registry: dict[str, dict],
 ) -> list[dict]:
-    """
-    计算每个特征的多维统计量，供 LLM 剪枝决策使用。
+    """Implementation details are documented by the public API and repository guide."""
 
-    传递信息设计参考：
-    · CAAFE (Hollmann et al., NeurIPS 2023)：模型系数 + 业务描述 + 数据上下文
-    · FeatLLM (Han et al., 2024)：特征重要性排序 + 语义理由 + 相关性矩阵
-    · OpenFE (Zhang et al., KDD 2023)：特征间相关性矩阵 + 统计摘要
-    · MLLM-FEA (2024)：LR系数 + MI + 特征对相关性 + 领域上下文
 
-    统计量说明
-    ----------
-    coef            : 训练好的 LR 原始系数（正负方向反映与目标的线性关系）
-    abs_coef        : |coef|（特征对模型的线性贡献强度）
-    pearson_r       : 与目标 y 的 Pearson 相关系数（线性可分离性）
-    spearman_rho    : 与目标 y 的 Spearman ρ（单调关系，对异常值更鲁棒）
-    mi_score        : 与目标 y 的互信息（非线性关联强度）
-    max_feat_corr   : 与其他特征的最大 Pearson |r|（冗余信号）
-    max_corr_feat   : 上述最大相关对应的特征名
-    """
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     from sklearn.feature_selection import mutual_info_classif
     from scipy.stats import spearmanr
 
@@ -452,7 +452,7 @@ def _compute_feature_stats(
     )
     mi_dict = dict(zip(all_cols, mi_scores))
 
-    # 预计算特征间相关矩阵（用于冗余信号）
+
     corr_matrix = X_train[all_cols].corr().abs()
     np.fill_diagonal(corr_matrix.values, 0.0)
 
@@ -466,7 +466,7 @@ def _compute_feature_stats(
         else:
             pearson_r, spearman_rho = 0.0, 0.0
 
-        # 找与该特征最相关的其他特征（冗余信号）
+
         corr_row = corr_matrix[col]
         max_corr_feat = str(corr_row.idxmax()) if len(corr_row) > 0 else ""
         max_feat_corr = float(corr_row.max()) if len(corr_row) > 0 else 0.0
@@ -500,7 +500,7 @@ def _pairwise_corr_summary(
     threshold: float = 0.5,
     top_k: int = 10,
 ) -> list[str]:
-    """返回高度相关的特征对（供 LLM 识别冗余）。"""
+    """Implementation details are documented by the public API and repository guide."""
     if len(cols) < 2:
         return []
     corr_matrix = X_train[cols].corr().abs()
@@ -526,13 +526,13 @@ def _build_pruning_prompt(
     outer_loop_logs: list[dict],
     labels: dict | None = None,
 ) -> str:
-    """
-    构造传给 LLM 的特征剪枝提示词。
+    """Implementation details are documented by the public API and repository guide."""
 
-    信息布局（参照 CAAFE/FeatLLM/OpenFE/MLLM-FEA 的最佳实践）：
-    任务描述 → 基线参考 → LLM候选特征统计表 → 高冗余对列表
-    → 历史剪枝决策 → 剪枝指引 → 输出格式
-    """
+
+
+
+
+
     f_base_set = set(F_base)
     new_feat_stats = [s for s in feature_stats if s["source"] != "F_base"]
     f_base_stats   = [s for s in feature_stats if s["source"] == "F_base"]
@@ -630,16 +630,16 @@ def _ask_llm_prune(
     cumulative_cols: list[str],
     prune_max_remove: int = -1,
 ) -> tuple[list[str], dict[str, str]]:
-    """
-    调用 LLM 进行特征剪枝，返回 (保留特征名列表, 删除理由字典)。
+    """Implementation details are documented by the public API and repository guide."""
 
-    验证规则
-    --------
-    · 返回的特征名必须在 cumulative_cols 中（过滤幻觉名称）
-    · 若 LLM 欲删除数量超过 prune_max_remove（-1 表示不限制），
-      则只保留删除数量最多的 prune_max_remove 个（以 LLM 输出顺序靠前的优先删除）
-    · LLM 格式异常时降级为保留全部特征
-    """
+
+
+
+
+
+
+
+
     sys_msg = (
         "You are a professional machine learning feature engineering expert. "
         "Return JSON only, no other text."
@@ -667,21 +667,21 @@ def _ask_llm_prune(
         [k for k in keep if isinstance(k, str) and k in valid_set]
     )
 
-    # 应用最大删除数限制：若 LLM 删除的特征超过 prune_max_remove，则补回部分特征
+
     if prune_max_remove >= 0:
         n_removed = len(cumulative_cols) - len(keep_valid)
         if n_removed > prune_max_remove:
-            # 从被删除的特征中补回（按 cumulative_cols 中的原顺序，靠后的先补回）
+
             removed = [c for c in cumulative_cols if c not in set(keep_valid)]
-            restore = removed[prune_max_remove:]  # 超出限制的部分补回
+            restore = removed[prune_max_remove:]
             keep_valid = _unique_preserve_order(keep_valid + restore)
             print(
                 f"  [限制] LLM 欲删除 {n_removed} 个，超过 prune_max_remove={prune_max_remove}，"
                 f"已补回 {len(restore)} 个，实际删除 {prune_max_remove} 个。"
             )
 
-    # prune_reasons 仅保留“最终实际被删除”的特征：prune_max_remove 补回的特征
-    # 虽仍带 LLM 删除理由，但实际保留，不应出现在剪枝理由中（以 pruned_features 为准）。
+
+
     final_removed = set(cumulative_cols) - set(keep_valid)
     prune_reasons_valid = {
         k: str(v) for k, v in prune_reasons.items()
@@ -695,10 +695,10 @@ def _format_outer_round_start_hint(
     proposal_registry: dict[str, dict],
     outer_round: int,
 ) -> str:
-    """
-    新外层轮次开始时，将上一轮保留的特征作为初始 context_hint 传给 LLM，
-    避免 LLM 在内层循环中重复提案已有特征，引导其探索互补方向。
-    """
+    """Implementation details are documented by the public API and repository guide."""
+
+
+
     lines = [
         f"[Outer loop round {outer_round} — Features retained after last LLM pruning]",
         "The following features have passed LLM quality pruning and are already in the model.",
@@ -718,11 +718,11 @@ def _format_outer_round_start_hint(
 
 
 # ============================================================
-# 命令行参数
+
 # ============================================================
 
 def _save_model_pkl(model, path: str) -> None:
-    """序列化逻辑回归模型到 joblib pkl。cuML 模型先转换为 sklearn CPU 对象。"""
+    """Implementation details are documented by the public API and repository guide."""
     import joblib
     cpu_model = model.to_cpu() if hasattr(model, "to_cpu") else model
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -735,21 +735,21 @@ def _build_equation_info(
     base_scaler_dict: dict,
     proposal_registry: dict,
 ) -> dict:
-    """
-    构造可用于还原完整回归方程的元数据字典。
+    """Implementation details are documented by the public API and repository guide."""
 
-    返回值包含：
-      intercept            : 截距 b₀
-      coefficients         : {feature_name: coef}，与 feature_cols 顺序对应
-      base_feature_scalers : {feature_name: {mean, std}}，原始字段的标准化参数
-      llm_feature_scalers  : {feature_name: {mean, std, expression, reason}}，LLM 构造字段
-      equation_hint        : 方程还原说明字符串
 
-    完整方程：
-      logit = intercept + Σ coef_i * (x_i_raw - mean_i) / std_i
-      P(take=1) = sigmoid(logit)
-      预测 = 1 if P(take=1) >= threshold else 0
-    """
+
+
+
+
+
+
+
+
+
+
+
+
     cpu_model = model.to_cpu() if hasattr(model, "to_cpu") else model
     coefs = dict(zip(feature_cols, [float(c) for c in cpu_model.coef_[0]]))
     intercept = float(cpu_model.intercept_[0])
@@ -862,7 +862,7 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=None,
         metavar="N",
-        help="最大外层轮数（覆盖 config outer_loop.max_rounds；0=纯基线，1≈step2）",
+        help="Maximum outer rounds; 0 runs the LR baseline only",
     )
     parser.add_argument(
         "--prune-max-remove",
@@ -877,7 +877,7 @@ def parse_args() -> argparse.Namespace:
         default=None,
         metavar="true|false",
         help="是否允许递归特征（表达式引用其它 LLM 衍生特征）；"
-             "覆盖 config feature_skill.allow_recursive_features；默认 true（与现状一致）",
+             "Overrides config feature_skill.allow_recursive_features; default: true",
     )
     parser.add_argument(
         "--oversampling-method",
@@ -1074,14 +1074,14 @@ def _best_metric_log_key(best_metric_key: str) -> str:
 
 
 # ============================================================
-# Phase init：ML 初始化（srui310，GPU cuML）
+
 # ============================================================
 
 def run_init(args: argparse.Namespace) -> None:
-    """
-    Phase init（srui310）：数据加载 → 标准化 → 特征选择 → 超参搜索 → 保存交接状态。
-    下游：llm_propose_round.py（srui310_qwen）读取 state.json 生成第 1 轮 proposals。
-    """
+    """Implementation details are documented by the public API and repository guide."""
+
+
+
     with open(args.config, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
@@ -1112,7 +1112,7 @@ def run_init(args: argparse.Namespace) -> None:
     data_dir_raw = args.data_dir or cfg["data_dir"]
     data_dir = (data_dir_raw if os.path.isabs(data_dir_raw)
                 else os.path.normpath(os.path.join(os.path.dirname(args.config), data_dir_raw)))
-    output_dir = args.output_dir or os.path.join(ROOT, "results", datetime.datetime.now().strftime("%Y%m%d_%H%M%S"), "step3_iterative")
+    output_dir = args.output_dir or os.path.join(ROOT, "results", datetime.datetime.now().strftime("%Y%m%d_%H%M%S"), "trail")
     state_dir  = args.state_dir  or os.path.join(output_dir, "_state")
     os.makedirs(output_dir, exist_ok=True)
     os.makedirs(state_dir,  exist_ok=True)
@@ -1127,7 +1127,7 @@ def run_init(args: argparse.Namespace) -> None:
     random_state  = split_cfg.get("random_state", 42)
 
     print("=" * 60)
-    print("  Step3 Phase init：ML 初始化（srui310，GPU cuML）")
+    print("  TRAIL Phase init：ML 初始化（srui310，GPU cuML）")
     print("=" * 60)
 
     split, X_train_s, X_val_s, X_test_s, base_scaler = _load_split_and_scale(cfg, data_dir, device, cache_path=getattr(args, "data_cache", None))
@@ -1177,11 +1177,11 @@ def run_init(args: argparse.Namespace) -> None:
     print(f"  基线验证集 ROC-AUC（val_base）：{val_base:.4f}")
     print(f"  基线验证集 PR-AUC（val_pr_auc_base）：{val_pr_auc_base:.4f}")
 
-    # validate_on_val 内部使用 clone，base_model 尚未拟合，需显式 fit
+
     base_model.fit(X_train_os_base, y_train_os)
     _val_probs_base = np.asarray(base_model.predict_proba(X_val_s[F_base]))[:, 1]
 
-    # 在基线模型上搜索最优阈值，后续所有阶段固定使用此阈值
+
     ts_cfg = cfg.get("threshold_search", {})
     if ts_cfg.get("enabled", False):
         best_threshold = find_best_threshold(
@@ -1230,7 +1230,7 @@ def run_init(args: argparse.Namespace) -> None:
     with open(os.path.join(state_dir, "state.json"), "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
 
-    # 保存基础特征标准化参数（StandardScaler：均值 + 标准差），供还原回归方程使用
+
     base_scaler_params = {
         col: {"mean": float(m), "std": float(s)}
         for col, m, s in zip(split.available_cols, base_scaler.mean_, base_scaler.scale_)
@@ -1245,7 +1245,7 @@ def run_init(args: argparse.Namespace) -> None:
         base_cols=F_base,
     )
 
-    # 保存基线模型，使早期无累积特征的外层轮次也能参与 best_model 比较
+
     ms_cfg = cfg.get("model_save", {})
     if ms_cfg.get("enabled", True):
         baseline_pkl = os.path.join(state_dir, "baseline_model.pkl")
@@ -1259,15 +1259,15 @@ def run_init(args: argparse.Namespace) -> None:
 
 
 # ============================================================
-# Phase ml_round：每轮 ML 评估（srui310，GPU cuML）
+
 # ============================================================
 
 def run_ml_round(args: argparse.Namespace) -> None:
-    """
-    Phase ml_round（srui310）：加载 proposals_round_N.json → 执行 → 筛选 → CV 验证
-                                → 更新 iter_state.json + cum_*_feats.parquet。
-    若触发停止条件，写入 STOP 文件；否则写入 context_hint.txt 供下轮 LLM 使用。
-    """
+    """Implementation details are documented by the public API and repository guide."""
+
+
+
+
     round_num = args.round
 
     with open(args.config, encoding="utf-8") as f:
@@ -1287,7 +1287,7 @@ def run_ml_round(args: argparse.Namespace) -> None:
     if getattr(args, "allow_recursive_features", None) is not None:
         cfg.setdefault("feature_skill", {})["allow_recursive_features"] = args.allow_recursive_features
 
-    output_dir = args.output_dir or os.path.join(ROOT, "results", datetime.datetime.now().strftime("%Y%m%d_%H%M%S"), "step3_iterative")
+    output_dir = args.output_dir or os.path.join(ROOT, "results", datetime.datetime.now().strftime("%Y%m%d_%H%M%S"), "trail")
     state_dir  = args.state_dir  or os.path.join(output_dir, "_state")
     os.makedirs(output_dir, exist_ok=True)
 
@@ -1325,19 +1325,19 @@ def run_ml_round(args: argparse.Namespace) -> None:
     iteration_logs   = iter_state["iteration_logs"]
     proposal_registry = iter_state.get("proposal_registry", {})
     outer_loop_logs = iter_state.get("outer_loop_logs", [])
-    # 方案B：上一轮大筛后存活的 F_base 子集（缺失则回退完整 F_base）。
-    # 早停分支沿用此值，正常分支会基于本轮大筛重算。
+
+
     base_cols_prev = _unique_preserve_order(iter_state.get("base_cols") or F_base)
 
     print("=" * 60)
-    print(f"  Step3 Phase ml_round：第 {round_num}/{max_rounds} 轮 ML（srui310，GPU cuML）")
+    print(f"  TRAIL Phase ml_round：第 {round_num}/{max_rounds} 轮 ML（srui310，GPU cuML）")
     print(f"  累积新特征：{len(cumulative_cols)} 个")
     print(f"  收到 {len(proposals_raw)} 个 LLM 提案")
     print("=" * 60)
 
     split, X_train_s, X_val_s, X_test_s, _ = _load_split_and_scale(cfg, data_dir, device, cache_path=getattr(args, "data_cache", None))
 
-    # 加载已有的累积新特征
+
     cum_train_path = os.path.join(state_dir, "cum_train_feats.parquet")
     cum_val_path   = os.path.join(state_dir, "cum_val_feats.parquet")
     cum_test_path  = os.path.join(state_dir, "cum_test_feats.parquet")
@@ -1349,7 +1349,7 @@ def run_ml_round(args: argparse.Namespace) -> None:
         cum_val_df   = _drop_duplicate_columns(pd.read_parquet(cum_val_path))
         cum_test_df  = _drop_duplicate_columns(pd.read_parquet(cum_test_path))
 
-    # 重建 FeatureProposal 对象
+
     proposals = [
         FeatureProposal(name=p["name"], expression=p["expression"], reason=p["reason"])
         for p in proposals_raw
@@ -1372,7 +1372,7 @@ def run_ml_round(args: argparse.Namespace) -> None:
             _write_stop(state_dir, "no_proposals")
         return
 
-    # FeatureSkill（不需要 LLM，仅用 execute + format_feedback）
+
     skill = FeatureSkill(
         client=None,
         max_proposals=fe_cfg.get("max_proposals", 12),
@@ -1380,18 +1380,18 @@ def run_ml_round(args: argparse.Namespace) -> None:
         corr_redundancy_threshold=fe_cfg.get("corr_redundancy_threshold", 0.85),
     )
 
-    # 是否允许递归特征（表达式引用其它 LLM 衍生特征）；默认 True（与现状一致）。
+
     allow_recursive = fe_cfg.get("allow_recursive_features", True)
     if not allow_recursive:
         print("  [递归特征] 已禁用：仅保留仅由原始字段构成的一阶特征，"
               "引用衍生特征的提案将被排除。")
 
-    # 将已接受特征的原始值重算后注入执行环境，使 LLM 可以在新表达式中引用它们
+
     prior_train = recompute_prior_features(split.X_train_raw, cumulative_cols, proposal_registry)
     prior_val   = recompute_prior_features(split.X_val_raw,   cumulative_cols, proposal_registry)
     prior_test  = recompute_prior_features(split.X_test_raw,  cumulative_cols, proposal_registry)
 
-    # 执行表达式
+
     print(f"[执行] 在训练集、验证集、测试集上执行第 {round_num} 轮特征表达式...")
     new_train_raw = skill.execute(split.X_train_raw, proposals, prior_features=prior_train,
                                   allow_recursive_features=allow_recursive)
@@ -1426,7 +1426,7 @@ def run_ml_round(args: argparse.Namespace) -> None:
             _write_stop(state_dir, "all_exec_failed")
         return
 
-    # 新特征标准化（仅在训练集 fit）
+
     new_train_df = pd.DataFrame({name: new_train_raw[name] for name in executable_names})
     new_val_df   = pd.DataFrame(
         {name: new_val_raw.get(name,  pd.Series(0.0, index=split.X_val_raw.index))
@@ -1441,7 +1441,7 @@ def run_ml_round(args: argparse.Namespace) -> None:
     new_val_s   = pd.DataFrame(new_scaler.transform(new_val_df),       columns=executable_names)
     new_test_s  = pd.DataFrame(new_scaler.transform(new_test_df),      columns=executable_names)
 
-    # 更新 proposal_registry（记录每个成功执行特征的元数据，供外层剪枝提示词使用）
+
     for p in proposals:
         if p.executable and p.name not in proposal_registry:
             proposal_registry[p.name] = {
@@ -1451,14 +1451,14 @@ def run_ml_round(args: argparse.Namespace) -> None:
                 "inner_round": round_num,
                 "train_corr":  0.0,
             }
-    # 补充标准化参数（均值 + 标准差），供还原回归方程使用
+
     for i, name in enumerate(executable_names):
         if name in proposal_registry:
             proposal_registry[name]["scaler_mean"] = float(new_scaler.mean_[i])
             proposal_registry[name]["scaler_std"]  = float(new_scaler.scale_[i])
 
-    # ── 联合大筛（全局特征集 select_features，方案B）─────────────────
-    # 排除 F_base 和已累积特征中的同名列，避免 pd.concat 产生重复列名
+
+
     _all_existing = set(F_base) | set(cumulative_cols)
     _new_only_names = [n for n in executable_names if n not in _all_existing]
     _cand_parts = [X_train_s[F_base].reset_index(drop=True)]
@@ -1472,7 +1472,7 @@ def run_ml_round(args: argparse.Namespace) -> None:
     _fe_cfg = cfg.get("feature_selection", {})
     _l1_cw  = ci_cfg.get("l1_class_weight", "balanced")
     _l1_cw  = None if _l1_cw in (None, "null", "none") else _l1_cw
-    # 预计算新候选特征与目标的 Pearson 相关性（供 LLM 反馈 + 外层剪枝提示词使用）
+
     _y_arr = np.asarray(split.y_train, dtype=np.float64)
     for p in proposals:
         if p.executable and p.name in new_train_s.columns:
@@ -1490,8 +1490,8 @@ def run_ml_round(args: argparse.Namespace) -> None:
         random_state=random_state,
         l1_class_weight=_l1_cw,
     )
-    # F_base 与 LLM 衍生特征冗余时的取舍由 config 决定
-    # （方案A=protect_base：F_base 不可删，删冗余 LLM；方案B=joint_filter：联合大筛对 F_base 同样生效）。
+
+
     _base_policy = _normalize_base_redundancy_policy(_fe_cfg.get("base_redundancy_policy", "joint_filter"))
     base_kept, new_cumulative_proposal = _resolve_base_redundancy(
         policy=_base_policy,
@@ -1501,7 +1501,7 @@ def run_ml_round(args: argparse.Namespace) -> None:
         corr_threshold=_fe_cfg.get("correlation_threshold", 0.95),
         vif_threshold=_fe_cfg.get("vif_threshold", 30.0),
     )
-    # 更新提案的 accepted / reject_reason 状态
+
     _accepted_set = set(new_cumulative_proposal)
     for p in proposals:
         if p.executable:
@@ -1513,15 +1513,15 @@ def run_ml_round(args: argparse.Namespace) -> None:
 
     round_new = [c for c in new_cumulative_proposal if c not in set(cumulative_cols)]
 
-    # 累积 parquet 改为"只增不减"的物理特征档案：保留磁盘上已物化的全部列
-    # （含被大筛剔除 / 被后续 llm_prune 淘汰的列），仅追加本轮新物化的列。
-    # 这样任何历史外层轮的 best_model 都能在物理列齐全的前提下被精确评估，不再
-    # 依赖事后表达式重建。"当前活跃候选集"仍由 iter_state.cumulative_cols 单独管控，
-    # 下游一律按 cumulative_cols / 模型 feature_cols 显式选列，物理档案中的多余列无害。
+
+
+
+
+
     #
-    # 注意：必须直接从磁盘兜底读取已有档案——若上一轮剪枝把活跃集清空，则本轮
-    # cumulative_cols 为空、上方加载块（受 `if cumulative_cols` 门控）不会读入
-    # cum_*_df，此时若只凭内存帧保留会把磁盘档案覆盖丢失。
+
+
+
     def _load_phys(_path: str, _cached: "pd.DataFrame | None") -> "pd.DataFrame | None":
         if _cached is not None:
             return _cached
@@ -1532,7 +1532,7 @@ def run_ml_round(args: argparse.Namespace) -> None:
     _phys_val   = _load_phys(cum_val_path,   cum_val_df)
     _phys_test  = _load_phys(cum_test_path,  cum_test_df)
     _existing_set = set(_phys_train.columns) if _phys_train is not None else set()
-    # 仅追加：本轮活跃集中、尚未物化、且本轮确实算出的新列
+
     _added_phys = [c for c in new_cumulative_proposal
                    if c not in _existing_set and c in new_train_s.columns]
     _pt, _pv, _pte = [], [], []
@@ -1574,7 +1574,7 @@ def run_ml_round(args: argparse.Namespace) -> None:
     }
     iteration_logs.append(log)
 
-    # 写 context_hint.txt 供下轮 LLM 使用
+
     context_hint = skill.format_feedback(
         proposals=proposals,
         round_num=round_num,
@@ -1602,13 +1602,13 @@ def run_ml_round(args: argparse.Namespace) -> None:
 
 
 # ============================================================
-# Phase final：最终训练 + 评估（srui310，GPU cuML）
+
 # ============================================================
 
 def run_final(args: argparse.Namespace) -> None:
-    """
-    Phase final（srui310）：加载累积特征 → 最终 LR 训练 → 阈值搜索 → 测试集评估 → 保存结果。
-    """
+    """Implementation details are documented by the public API and repository guide."""
+
+
     with open(args.config, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
@@ -1628,7 +1628,7 @@ def run_final(args: argparse.Namespace) -> None:
     if args.threshold_fixed is not None:
         cfg.setdefault("threshold_search", {})["fixed_threshold"] = args.threshold_fixed
 
-    output_dir = args.output_dir or os.path.join(ROOT, "results", datetime.datetime.now().strftime("%Y%m%d_%H%M%S"), "step3_iterative")
+    output_dir = args.output_dir or os.path.join(ROOT, "results", datetime.datetime.now().strftime("%Y%m%d_%H%M%S"), "trail")
     state_dir  = args.state_dir  or os.path.join(output_dir, "_state")
     os.makedirs(output_dir, exist_ok=True)
 
@@ -1660,11 +1660,11 @@ def run_final(args: argparse.Namespace) -> None:
 
     cumulative_cols = _unique_preserve_order(iter_state["cumulative_cols"])
     iteration_logs  = iter_state["iteration_logs"]
-    # 方案B：使用联合大筛后存活的 F_base 子集（缺失则回退完整 F_base）。
+
     base_cols = _unique_preserve_order(iter_state.get("base_cols") or F_base)
 
     print("=" * 60)
-    print("  Step3 Phase final：最终评估（srui310，GPU cuML）")
+    print("  TRAIL Phase final：最终评估（srui310，GPU cuML）")
     print(f"  累积新特征：{len(cumulative_cols)} 个")
     print("=" * 60)
 
@@ -1680,7 +1680,7 @@ def run_final(args: argparse.Namespace) -> None:
         cum_train_df = _drop_duplicate_columns(pd.read_parquet(cum_train_path))
         cum_val_df   = _drop_duplicate_columns(pd.read_parquet(cum_val_path))
         cum_test_df  = _drop_duplicate_columns(pd.read_parquet(cum_test_path))
-        # 每轮大筛已保证全局一致性，最终直接使用累积特征集，无需二次精筛
+
         X_train_aug  = _concat_unique_columns(
             [X_train_s[base_cols].reset_index(drop=True),
              _take_existing_unique_columns(cum_train_df, cumulative_cols)[0].reset_index(drop=True)],
@@ -1735,13 +1735,13 @@ def run_final(args: argparse.Namespace) -> None:
         final_model, X_test_final, split.y_test, final_cols,
         "测试集", threshold=best_threshold,
     )
-    print_lr_report(test_results, experiment_name="step3_iterative")
+    print_lr_report(test_results, experiment_name="trail")
 
     total_rounds = len(iteration_logs)
     stop_reason  = iteration_logs[-1]["stopped_reason"] if iteration_logs else "no_loop"
 
     metadata = {
-        "experiment":         "step3_iterative",
+        "experiment":         "trail",
         "n_candidates":       len(split.available_cols),
         "n_base_features":    len(F_base),
         "n_new_features":     len(cumulative_cols),
@@ -1762,10 +1762,10 @@ def run_final(args: argparse.Namespace) -> None:
     }
     save_results_json(test_results, os.path.join(output_dir, "test_results_final.json"), metadata)
 
-    # 日志分开保存，不塞入 test_results_final.json
+
     logs_dir = os.path.join(output_dir, "logs")
     os.makedirs(logs_dir, exist_ok=True)
-    # inner_loop_log 按外层轮次分组（iteration_logs 中每条已含 outer_round 字段）
+
     _inner_grouped_f: dict[int, list] = {}
     for _log in iteration_logs:
         _inner_grouped_f.setdefault(_log.get("outer_round", 0), []).append(_log)
@@ -1810,14 +1810,14 @@ def run_final(args: argparse.Namespace) -> None:
     save_sample_cases(output_dir, split.X_test_raw, split.y_test,
                       test_results["probabilities"], best_threshold, _sample_indices)
 
-    # ── 模型序列化：final_model + best_model ────────────────────
+
     ms_cfg = cfg.get("model_save", {})
     if ms_cfg.get("enabled", True):
         models_dir = os.path.join(output_dir, "models")
         os.makedirs(models_dir, exist_ok=True)
         best_metric_key = _normalize_best_metric(ms_cfg.get("best_metric", "val_roc_auc"))
 
-        # 加载共用的基础特征标准化参数和 proposal_registry
+
         base_scaler_path = os.path.join(state_dir, "base_scaler.json")
         base_scaler_dict = {}
         if os.path.exists(base_scaler_path):
@@ -1825,7 +1825,7 @@ def run_final(args: argparse.Namespace) -> None:
                 base_scaler_dict = json.load(f)
         proposal_registry = iter_state.get("proposal_registry", {})
 
-        # 保存最终模型 + 方程元数据
+
         final_pkl = os.path.join(models_dir, "final_model.pkl")
         _save_model_pkl(final_model, final_pkl)
         eq_info_final = _build_equation_info(
@@ -1846,8 +1846,8 @@ def run_final(args: argparse.Namespace) -> None:
         with open(os.path.join(models_dir, "final_model_info.json"), "w", encoding="utf-8") as f:
             json.dump(final_info, f, ensure_ascii=False, indent=2)
 
-        # 确定最优外层轮次（显式把 outer_loop=0 基线纳入候选）。
-        # sweep 快照语义：outer_loop=k 的 best_model = max(baseline, outer1..outerk)。
+
+
         outer_loop_logs_all = [{
             "outer_round":               0,
             "val_auc_before_pruning":    state.get("val_base", 0.0),
@@ -1878,12 +1878,12 @@ def run_final(args: argparse.Namespace) -> None:
                     "features_before_pruning":   oe.get("cumulative_cols", []),
                 })
 
-        # 补全候选轮次：outer_loop_logs 仅由 llm_prune 填充；当某些外层轮次关闭了
-        # Pruning Agent（消融实验）而未经过 llm_prune 时，这些轮次不会自动进入候选。
-        # 这里直接从各轮的 interim_model_outer{N}_info.json 读取验证指标补入候选，
-        # 确保 best_model = max(baseline, outer1..outer_latest) 不漏掉任何已运行的外层轮次。
-        # 仅纳入 outer_round ≤ 当前最新轮次（latest_or），避免历史残留文件干扰；
-        # 对正常（开启剪枝）的运行而言，相关轮次已在候选中，此处为无操作。
+
+
+
+
+
+
         logged_rounds = {rec["outer_round"] for rec in outer_loop_logs_all}
         for _fn in sorted(os.listdir(state_dir)):
             if not (_fn.startswith("interim_model_outer") and _fn.endswith("_info.json")):
@@ -1955,7 +1955,7 @@ def run_final(args: argparse.Namespace) -> None:
                 best_cumulative_cols = best_info_base.get(
                     "cumulative_cols", best_log.get("features_before_pruning", [])
                 )
-                # 优先用该轮存活的 F_base 子集；缺失则回退完整 F_base。
+
                 _best_base_cols = _unique_preserve_order(best_info_base.get("base_cols") or base_cols)
                 best_feature_cols = _best_base_cols + [c for c in best_cumulative_cols if c not in set(_best_base_cols)]
                 best_info_base["feature_cols"] = best_feature_cols
@@ -1963,8 +1963,8 @@ def run_final(args: argparse.Namespace) -> None:
             _analyst_best_cols  = best_feature_cols
             best_eval_fields = {}
             try:
-                # best_model 可能来自早期外层轮次，其特征列可能已被后续 llm_prune
-                # 从 cum_test_feats.parquet 中删除。先尝试从 proposal_registry 重建缺失列。
+
+
                 _best_new_cols = [c for c in best_feature_cols if c not in X_test_s.columns]
                 _missing_in_cum = (
                     [c for c in _best_new_cols if c not in cum_test_df.columns]
@@ -2055,7 +2055,7 @@ def run_final(args: argparse.Namespace) -> None:
         )
 
     print(f"\n{'=' * 60}")
-    print(f"  实验三完成！测试集 ROC-AUC = {test_results['auc']:.4f}  "
+    print(f"  TRAIL completed. Test ROC-AUC = {test_results['auc']:.4f}  "
           f"PR-AUC = {test_results['pr_auc']:.4f}  "
           f"正类 F1 = {test_results['pos_f1']:.4f}")
     print(f"  累积接受新特征：{cumulative_cols}")
@@ -2064,16 +2064,16 @@ def run_final(args: argparse.Namespace) -> None:
 
 
 # ============================================================
-# Phase outer_eval：外层循环 ML 评估（srui310，GPU cuML）
+
 # ============================================================
 
 def run_outer_eval(args: argparse.Namespace) -> None:
-    """
-    Phase outer_eval（srui310）：
-    加载当前累积特征 → 训练中间 LR → 计算多维特征统计 → 构造 LLM 剪枝提示词
-    → 保存 pruning_prompt_{outer_round}.txt 和 outer_eval.json。
-    下游：--phase llm_prune（srui310_qwen）读取提示词并调用 LLM 进行特征剪枝。
-    """
+    """Implementation details are documented by the public API and repository guide."""
+
+
+
+
+
     outer_round = args.outer_round
 
     with open(args.config, encoding="utf-8") as f:
@@ -2091,7 +2091,7 @@ def run_outer_eval(args: argparse.Namespace) -> None:
     _apply_feature_selection_cli_overrides(cfg, args)
 
     output_dir = args.output_dir or os.path.join(
-        ROOT, "results", datetime.datetime.now().strftime("%Y%m%d_%H%M%S"), "step3_iterative"
+        ROOT, "results", datetime.datetime.now().strftime("%Y%m%d_%H%M%S"), "trail"
     )
     state_dir = args.state_dir or os.path.join(output_dir, "_state")
     os.makedirs(output_dir, exist_ok=True)
@@ -2127,11 +2127,11 @@ def run_outer_eval(args: argparse.Namespace) -> None:
     cumulative_cols  = _unique_preserve_order(iter_state["cumulative_cols"])
     proposal_registry = iter_state.get("proposal_registry", {})
     outer_loop_logs  = iter_state.get("outer_loop_logs", [])
-    # 使用联合大筛后存活的 F_base 子集（缺失则回退完整 F_base）。
+
     base_cols = _unique_preserve_order(iter_state.get("base_cols") or F_base)
 
     print("=" * 60)
-    print(f"  Step3 Phase outer_eval：外层第 {outer_round}/{max_outer_rounds} 轮（srui310）")
+    print(f"  TRAIL Phase outer_eval：外层第 {outer_round}/{max_outer_rounds} 轮（srui310）")
     print(f"  累积新特征：{len(cumulative_cols)} 个")
     print("=" * 60)
 
@@ -2155,7 +2155,7 @@ def run_outer_eval(args: argparse.Namespace) -> None:
         )
         interim_cols = _unique_preserve_order(base_cols + cumulative_cols)
 
-        # 训练中间 LR，获取系数（不接触测试集）
+
         interim_model, _ = init_lr_model(
             device=device, class_weight=best_cw,
             max_iter=model_cfg.get("max_iter", 1000),
@@ -2193,13 +2193,13 @@ def run_outer_eval(args: argparse.Namespace) -> None:
         print(f"  中间模型 验证集 正类F1   = {val_f1:.4f}")
         print(f"  中间模型 验证集 Accuracy = {val_accuracy:.4f}")
 
-        # 保存中间模型（供 run_final 选择最优外层轮次时加载）
+
         ms_cfg = cfg.get("model_save", {})
         if ms_cfg.get("enabled", True):
             interim_pkl = os.path.join(state_dir, f"interim_model_outer{outer_round}.pkl")
             _save_model_pkl(interim_model, interim_pkl)
 
-            # 加载基础特征标准化参数 + 构造回归方程元数据
+
             base_scaler_path = os.path.join(state_dir, "base_scaler.json")
             base_scaler_dict = {}
             if os.path.exists(base_scaler_path):
@@ -2224,7 +2224,7 @@ def run_outer_eval(args: argparse.Namespace) -> None:
                 json.dump(interim_info, f, ensure_ascii=False, indent=2)
             print(f"  中间模型已保存: {interim_pkl}")
 
-        # 计算多维特征统计量（LR系数、Pearson|r|、Spearman|ρ|、MI、特征间最大|r|）
+
         feature_stats = _compute_feature_stats(
             model=interim_model,
             X_train=X_train_aug,
@@ -2237,7 +2237,7 @@ def run_outer_eval(args: argparse.Namespace) -> None:
             X_train=X_train_aug, cols=cumulative_cols, threshold=0.5, top_k=10
         )
 
-        # 构造 LLM 剪枝提示词并保存
+
         pruning_prompt = _build_pruning_prompt(
             feature_stats=feature_stats,
             cumulative_cols=cumulative_cols,
@@ -2254,7 +2254,7 @@ def run_outer_eval(args: argparse.Namespace) -> None:
         with open(prompt_path, "w", encoding="utf-8") as f:
             f.write(pruning_prompt)
 
-        # 保存评估元数据供 llm_prune phase 读取
+
         eval_meta = {
             "outer_round":       outer_round,
             "val_auc":           val_auc,
@@ -2271,7 +2271,7 @@ def run_outer_eval(args: argparse.Namespace) -> None:
         print(f"  剪枝提示词已保存: {prompt_path}")
         print(f"  下一步：使用 srui310_qwen 运行 --phase llm_prune --outer-round {outer_round}")
     else:
-        # 无累积特征：将 baseline_model.pkl 复制为本轮中间模型
+
         val_pr_auc_base = state.get("val_pr_auc_base", 0.0)
         val_f1_base     = state.get("val_f1_base", 0.0)
         val_accuracy_base = state.get("val_accuracy_base", 0.0)
@@ -2281,7 +2281,7 @@ def run_outer_eval(args: argparse.Namespace) -> None:
             interim_pkl  = os.path.join(state_dir, f"interim_model_outer{outer_round}.pkl")
             if os.path.exists(baseline_pkl):
                 shutil.copy2(baseline_pkl, interim_pkl)
-                # 写入本轮信息文件
+
                 base_scaler_path = os.path.join(state_dir, "base_scaler.json")
                 base_scaler_dict = {}
                 if os.path.exists(base_scaler_path):
@@ -2315,23 +2315,23 @@ def run_outer_eval(args: argparse.Namespace) -> None:
 
 
 # ============================================================
-# Phase llm_prune：外层循环 LLM 剪枝（srui310_qwen）
+
 # ============================================================
 
 def run_llm_prune(args: argparse.Namespace) -> None:
-    """
-    Phase llm_prune（srui310_qwen）：
-    读取 outer_eval.json + pruning_prompt_{outer_round}.txt
-    → 调用 LLM 进行特征剪枝 → 验证结果 → 更新 iter_state.json（cumulative_cols）
-    → 更新 outer_loop_logs → 删除被剪枝特征对应的 parquet 列（节约存储）。
-    """
+    """Implementation details are documented by the public API and repository guide."""
+
+
+
+
+
     outer_round = args.outer_round
 
     with open(args.config, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
     output_dir = args.output_dir or os.path.join(
-        ROOT, "results", datetime.datetime.now().strftime("%Y%m%d_%H%M%S"), "step3_iterative"
+        ROOT, "results", datetime.datetime.now().strftime("%Y%m%d_%H%M%S"), "trail"
     )
     state_dir = args.state_dir or os.path.join(output_dir, "_state")
 
@@ -2362,7 +2362,7 @@ def run_llm_prune(args: argparse.Namespace) -> None:
     val_f1           = outer_eval.get("val_f1", 0.0)
 
     print("=" * 60)
-    print(f"  Step3 Phase llm_prune：外层第 {outer_round} 轮剪枝（srui310_qwen）")
+    print(f"  TRAIL Phase llm_prune：外层第 {outer_round} 轮剪枝（srui310_qwen）")
     print(f"  候选特征数：{len(cumulative_cols)}")
     print("=" * 60)
 
@@ -2394,7 +2394,7 @@ def run_llm_prune(args: argparse.Namespace) -> None:
             f.write("")
         return
 
-    # 初始化 LLM，调用剪枝
+
     print("\n[LLM] 正在加载本地模型...")
     client = LocalLLMClient(cfg["llm"])
     kept_features, prune_reasons = _ask_llm_prune(
@@ -2407,7 +2407,7 @@ def run_llm_prune(args: argparse.Namespace) -> None:
     features_before = list(cumulative_cols)
     pruned_features = [c for c in cumulative_cols if c not in set(kept_features)]
 
-    # 更新 iter_state.json
+
     outer_loop_logs = iter_state.get("outer_loop_logs", [])
     outer_loop_logs.append({
         "outer_round":               outer_round,
@@ -2436,10 +2436,10 @@ def run_llm_prune(args: argparse.Namespace) -> None:
     with open(os.path.join(state_dir, "context_hint.txt"), "w", encoding="utf-8") as f:
         f.write(context_hint)
 
-    # 剪枝只更新"活跃候选集"（上方已写入 iter_state.cumulative_cols=kept_features），
-    # 不再物理删除 cum_*_feats.parquet 的列。保留被剪枝特征的物化值，使任何历史外层轮
-    # 的 best_model 仍可被精确评估（下游一律按 cumulative_cols / 模型 feature_cols
-    # 显式选列，物理档案中的多余列无害）。物理档案的"只增不减"维护见 run_ml_round。
+
+
+
+
 
     print(f"\n[Phase llm_prune {outer_round}] 完成 ✓")
     print(f"  保留 {len(kept_features)} 个，删除 {len(pruned_features)} 个")
@@ -2451,20 +2451,20 @@ def run_llm_prune(args: argparse.Namespace) -> None:
 
 
 # ============================================================
-# Phase analyst：LLM 交通分析者（srui310_qwen）
+
 # ============================================================
 
 def run_analyst(args: argparse.Namespace) -> None:
-    """
-    Phase analyst（srui310_qwen）：读取 analyst_input.json → LLM 分析 → 保存报告。
-    analyst_input.json 由 phase final（srui310）写入 state_dir。
-    分析报告保存到 output_dir/analysis/。
-    """
+    """Implementation details are documented by the public API and repository guide."""
+
+
+
+
     with open(args.config, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
     output_dir = args.output_dir or os.path.join(
-        ROOT, "results", datetime.datetime.now().strftime("%Y%m%d_%H%M%S"), "step3_iterative"
+        ROOT, "results", datetime.datetime.now().strftime("%Y%m%d_%H%M%S"), "trail"
     )
     state_dir = args.state_dir or os.path.join(output_dir, "_state")
 
@@ -2477,7 +2477,7 @@ def run_analyst(args: argparse.Namespace) -> None:
         analyst_input = json.load(f)
 
     print("=" * 60)
-    print("  Step3 Phase analyst：LLM 交通分析者（srui310_qwen）")
+    print("  TRAIL Phase analyst：LLM 交通分析者（srui310_qwen）")
     print("=" * 60)
     print("\n[LLM] 正在加载模型...")
     client = LocalLLMClient(cfg["llm"])
@@ -2494,14 +2494,14 @@ def run_analyst(args: argparse.Namespace) -> None:
 
 
 # ============================================================
-# 单进程完整模式（backward-compat：不指定 --phase 时）
+
 # ============================================================
 
 def run_full(args: argparse.Namespace) -> None:
     with open(args.config, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
-    # CLI 覆盖配置
+
     if getattr(args, "total_n", None) is not None:
         cfg.setdefault("split", {})["total_n"] = args.total_n
     if getattr(args, "val_ratio", None) is not None:
@@ -2534,7 +2534,7 @@ def run_full(args: argparse.Namespace) -> None:
         else os.path.normpath(os.path.join(os.path.dirname(args.config), data_dir_raw))
     )
     output_dir = args.output_dir or os.path.join(
-        ROOT, "results", datetime.datetime.now().strftime("%Y%m%d_%H%M%S"), "step3_iterative"
+        ROOT, "results", datetime.datetime.now().strftime("%Y%m%d_%H%M%S"), "trail"
     )
     os.makedirs(output_dir, exist_ok=True)
 
@@ -2561,12 +2561,12 @@ def run_full(args: argparse.Namespace) -> None:
     threshold_candidates = ts_cfg.get("candidates", None)
 
     print("=" * 60)
-    print("  实验三：LLM 迭代特征构建 + 逻辑回归（双层循环）")
+    print("  TRAIL: iterative LLM feature discovery and logistic regression")
     print(f"  外层循环：最多 {max_outer_rounds} 轮（提案 → 回归 → LLM剪枝）")
     print(f"  内层循环：每外层轮次最多 {max_rounds} 轮特征提案")
     print("=" * 60)
 
-    # ── 1. 加载数据 + 三划分 ────────────────────────────────────
+
     field_descriptions, _, labels, _ = load_description(data_dir)
     split: DataSplit = load_and_split(
         data_dir=data_dir,
@@ -2578,7 +2578,7 @@ def run_full(args: argparse.Namespace) -> None:
     )
     print_split_info(split)
 
-    # ── 2. 基础特征标准化 + 特征选择 → F_base ───────────────────
+
     base_scaler = StandardScaler()
     X_train_s = pd.DataFrame(
         base_scaler.fit_transform(split.X_train_raw).astype(np.float32),
@@ -2592,9 +2592,9 @@ def run_full(args: argparse.Namespace) -> None:
         base_scaler.transform(split.X_test_raw).astype(np.float32),
         columns=split.available_cols,
     )
-    # split.X_*_raw 在内层循环的 LLM 特征执行中仍需使用，不在此释放
 
-    # 构建基础特征标准化参数字典（供方程还原使用）
+
+
     base_scaler_dict = {
         col: {"mean": float(m), "std": float(s)}
         for col, m, s in zip(split.available_cols, base_scaler.mean_, base_scaler.scale_)
@@ -2620,7 +2620,7 @@ def run_full(args: argparse.Namespace) -> None:
         )
     print(f"\n基线特征集 F_base：{len(F_base)} 个特征")
 
-    # ── 2.5 过采样（仅训练集，特征选择完成后施加）──────────────────
+
     X_train_os_base, y_train_os = apply_oversampling(
         X_train_s[F_base], split.y_train,
         method=os_cfg.get("method", "none"),
@@ -2629,12 +2629,12 @@ def run_full(args: argparse.Namespace) -> None:
         sampling_strategy=os_cfg.get("sampling_strategy", "auto"),
     )
 
-    # ── 3. 读取固定超参（pos_weight / C 直接在 config 中设置）──
+
     best_cw = parse_class_weight(ci_cfg.get("pos_weight", 8))
     best_C  = float(ci_cfg.get("C", model_cfg.get("C", 1.0)))
     print(f"\n[超参配置] class_weight={best_cw}，C={best_C}（来自配置文件）")
 
-    # ── 4. 基线 LR → val_base（参考基准，双层循环中不更新）──────
+
     print("\n训练基线逻辑回归（F_base）...")
     base_model, actual_device = init_lr_model(
         device=device,
@@ -2657,7 +2657,7 @@ def run_full(args: argparse.Namespace) -> None:
     print(f"  基线验证集 ROC-AUC（val_base）：{val_auc_base:.4f}")
     print(f"  基线验证集 PR-AUC（val_pr_auc_base）：{val_pr_auc_base:.4f}")
 
-    # 在基线模型上搜索最优阈值，后续所有阶段固定使用此阈值
+
     if threshold_enabled:
         best_threshold = find_best_threshold(
             np.asarray(split.y_val).ravel(), _val_probs_base,
@@ -2682,7 +2682,7 @@ def run_full(args: argparse.Namespace) -> None:
     print(f"  基线验证集 正类F1（val_f1_base）：{val_f1_base:.4f}")
     print(f"  基线验证集 Accuracy（val_accuracy_base）：{val_accuracy_base:.4f}")
 
-    # ── 5. 初始化 LLM + 特征构建技能 ─────────────────────────────
+
     print("\n[LLM] 正在加载本地模型（首次运行需下载权重）...")
     client = LocalLLMClient(llm_cfg)
     skill = FeatureSkill(
@@ -2692,24 +2692,24 @@ def run_full(args: argparse.Namespace) -> None:
         corr_redundancy_threshold=fe_cfg.get("corr_redundancy_threshold", 0.85),
     )
 
-    # ── 6. 双层循环主体 ──────────────────────────────────────────
-    # 外层：max_outer_rounds 轮，每轮 = 内层特征提案循环 + LLM 剪枝
-    # 内层：max_rounds 轮，每轮 = LLM 提案 + 执行 + 联合大筛
+
+
+
 
     cumulative_cols: list[str] = []
-    # 联合大筛后存活的 F_base 子集（F_base 可被筛除）。未经大筛前等于完整 F_base。
+
     base_kept_cols: list[str] = list(F_base)
-    # 全局特征池：所有轮次成功执行的新特征（跨外层轮次保留，方便重组）
+
     all_new_train_s: dict[str, pd.Series] = {}
     all_new_val_s:   dict[str, pd.Series] = {}
     all_new_test_s:  dict[str, pd.Series] = {}
-    # proposal_registry：记录曾成功执行的 LLM 提案元数据，供外层剪枝提示词使用
+
     proposal_registry: dict[str, dict] = {}
 
-    all_iteration_logs: list[IterationLog] = []  # 所有外层轮次的内层日志合并
-    outer_loop_logs: list[dict] = []              # 每个外层轮次的剪枝记录
+    all_iteration_logs: list[IterationLog] = []
+    outer_loop_logs: list[dict] = []
 
-    # 跨外层轮次追踪最优中间模型（run_full 单进程模式下在内存中保留）
+
     ms_cfg = cfg.get("model_save", {})
     _best_metric_key = _normalize_best_metric(ms_cfg.get("best_metric", "val_roc_auc"))
     _best_interim_model   = None
@@ -2724,10 +2724,10 @@ def run_full(args: argparse.Namespace) -> None:
         print(f"  当前累积特征数：{len(cumulative_cols)}")
         print(f"{outer_sep}")
 
-        # 每个外层轮次开始时重置内层状态，让 LLM 以新视角探索互补特征
+
         skill.reset()
         context_hint = ""
-        # 若已有剪枝保留的累积特征，构造初始 context_hint 避免 LLM 重复提案
+
         if cumulative_cols and outer_round > 1:
             context_hint = _format_outer_round_start_hint(
                 cumulative_cols=cumulative_cols,
@@ -2737,14 +2737,14 @@ def run_full(args: argparse.Namespace) -> None:
 
         inner_logs_this_outer: list[IterationLog] = []
 
-        # ── 内层循环（特征提案 + 执行 + 大筛）──────────────────
+
         for round_num in range(1, max_rounds + 1):
             inner_sep = "-" * 50
             print(f"\n{inner_sep}")
             print(f"  外层 {outer_round} | 内层第 {round_num}/{max_rounds} 轮")
             print(inner_sep)
 
-            # ── a. LLM 提案新特征 ────────────────────────────────
+
             proposals = skill.propose(
                 available_cols=split.available_cols,
                 field_descriptions=field_descriptions,
@@ -2770,8 +2770,8 @@ def run_full(args: argparse.Namespace) -> None:
                 print("  [早停已关闭] 跳过本轮，继续迭代。")
                 continue
 
-            # ── b. 表达式执行（train / val / test，无标签，无泄露）──
-            # 将已接受特征的原始值重算后注入执行环境
+
+
             _allow_recursive = cfg.get("feature_skill", {}).get("allow_recursive_features", True)
             prior_train = recompute_prior_features(split.X_train_raw, cumulative_cols, proposal_registry)
             prior_val   = recompute_prior_features(split.X_val_raw,   cumulative_cols, proposal_registry)
@@ -2802,7 +2802,7 @@ def run_full(args: argparse.Namespace) -> None:
                 print("  [早停已关闭] 跳过本轮，继续迭代。")
                 continue
 
-            # ── c. 新特征标准化（仅训练集 fit，无泄露）─────────────
+
             new_train_df = pd.DataFrame(
                 {name: new_train_raw[name] for name in executable_names}
             )
@@ -2825,7 +2825,7 @@ def run_full(args: argparse.Namespace) -> None:
                 new_scaler.transform(new_test_df), columns=executable_names
             )
 
-            # 加入全局特征池，并记录 proposal_registry 元数据（含标准化参数）
+
             for _i, _name in enumerate(executable_names):
                 all_new_train_s[_name] = new_train_s[_name].reset_index(drop=True)
                 all_new_val_s[_name]   = new_val_s[_name].reset_index(drop=True)
@@ -2837,13 +2837,13 @@ def run_full(args: argparse.Namespace) -> None:
                         "expression":  _p.expression,
                         "outer_round": outer_round,
                         "inner_round": round_num,
-                        "train_corr":  0.0,  # 下方大筛时更新
+                        "train_corr":  0.0,
                     }
-                # 无论是否已存在，始终更新标准化参数（回归方程还原所需）
+
                 proposal_registry[_name]["scaler_mean"] = float(new_scaler.mean_[_i])
                 proposal_registry[_name]["scaler_std"]  = float(new_scaler.scale_[_i])
 
-            # ── d. 联合大筛（全局特征集 select_features，方案B）──────
+
             cumulative_cols = _unique_preserve_order(cumulative_cols)
             _new_only_names = [n for n in executable_names if n not in set(cumulative_cols)]
             _cand_parts = [X_train_s[F_base].reset_index(drop=True)]
@@ -2864,7 +2864,7 @@ def run_full(args: argparse.Namespace) -> None:
             _fs    = cfg.get("feature_selection", {})
             _l1_cw = ci_cfg.get("l1_class_weight", "balanced")
             _l1_cw = None if _l1_cw in (None, "null", "none") else _l1_cw
-            # 计算新候选特征与目标的 Pearson |r|（供内层 LLM 反馈 + 外层剪枝参考）
+
             _y_arr = np.asarray(split.y_train, dtype=np.float64)
             for p in proposals:
                 if p.executable and p.name in all_new_train_s:
@@ -2882,8 +2882,8 @@ def run_full(args: argparse.Namespace) -> None:
                 random_state=random_state,
                 l1_class_weight=_l1_cw,
             )
-            # F_base 与 LLM 衍生特征冗余时的取舍由 config 决定
-            # （方案A=protect_base / 方案B=joint_filter，详见模块顶部说明）。
+
+
             _base_policy = _normalize_base_redundancy_policy(_fs.get("base_redundancy_policy", "joint_filter"))
             base_kept_cols, new_cumulative_proposal = _resolve_base_redundancy(
                 policy=_base_policy,
@@ -2893,7 +2893,7 @@ def run_full(args: argparse.Namespace) -> None:
                 corr_threshold=_fs.get("correlation_threshold", 0.95),
                 vif_threshold=_fs.get("vif_threshold", 30.0),
             )
-            # 更新提案的 accepted / reject_reason 状态
+
             _accepted_set = set(new_cumulative_proposal)
             for p in proposals:
                 if p.executable:
@@ -2903,7 +2903,7 @@ def run_full(args: argparse.Namespace) -> None:
                         p.accepted = False
                         p.reject_reason = "select_features_rejected"
 
-            # ── e. 大筛结果直接接纳，更新 cumulative_cols ───────────
+
             round_new = [c for c in new_cumulative_proposal if c not in set(cumulative_cols)]
             cumulative_cols = new_cumulative_proposal
             print(f"  → 大筛完成，新增 {len(round_new)} 个，累积共 {len(cumulative_cols)} 个。")
@@ -2930,11 +2930,11 @@ def run_full(args: argparse.Namespace) -> None:
             if stopped_reason:
                 print(f"\n  [内层停止] {stopped_reason}")
                 break
-        # ── 内层循环结束 ─────────────────────────────────────────
+
 
         all_iteration_logs.extend(inner_logs_this_outer)
 
-        # ── 5b. 训练中间 LR 模型，获取回归系数（用于外层 LLM 剪枝）──
+
         if cumulative_cols:
             _X_train_aug = _concat_unique_columns(
                 [X_train_s[base_kept_cols].reset_index(drop=True),
@@ -2986,7 +2986,7 @@ def run_full(args: argparse.Namespace) -> None:
             print(f"  中间模型 验证集 正类F1   = {val_f1_interim:.4f}")
             print(f"  中间模型 验证集 Accuracy = {val_accuracy_interim:.4f}")
 
-            # 追踪最优中间模型（用于 best_model 保存）
+
             _cmp_val = _best_metric_value(
                 _best_metric_key,
                 val_auc=val_auc_interim,
@@ -3000,7 +3000,7 @@ def run_full(args: argparse.Namespace) -> None:
                 _best_interim_cols  = list(_interim_cols)
                 _best_interim_round = outer_round
 
-            # ── 5c. 计算每个特征的多维统计量 ─────────────────────────
+
             feature_stats = _compute_feature_stats(
                 model=interim_model,
                 X_train=_X_train_aug,
@@ -3009,7 +3009,7 @@ def run_full(args: argparse.Namespace) -> None:
                 F_base=F_base,
                 proposal_registry=proposal_registry,
             )
-            # 候选特征间的成对高相关列表（供 LLM 识别冗余对）
+
             pairwise_summary = _pairwise_corr_summary(
                 X_train=_X_train_aug,
                 cols=cumulative_cols,
@@ -3017,7 +3017,7 @@ def run_full(args: argparse.Namespace) -> None:
                 top_k=10,
             )
 
-            # ── 5d. LLM 特征剪枝（最后一个外层轮次跳过，直接进最终评估）
+
             if outer_round < max_outer_rounds:
                 print(
                     f"\n[外层 {outer_round}] LLM 特征剪枝"
@@ -3045,7 +3045,7 @@ def run_full(args: argparse.Namespace) -> None:
                 pruned_features = [c for c in cumulative_cols if c not in set(kept_features)]
                 cumulative_cols = kept_features
 
-                # 从全局特征池中移除被剪枝的特征（节约内存，保持状态一致）
+
                 for _pruned in pruned_features:
                     all_new_train_s.pop(_pruned, None)
                     all_new_val_s.pop(_pruned, None)
@@ -3057,7 +3057,7 @@ def run_full(args: argparse.Namespace) -> None:
                     for _pf, _pr in prune_reasons.items():
                         print(f"      {_pf}：{_pr}")
             else:
-                # 最后一个外层轮次：不再剪枝，保留所有累积特征进入最终评估
+
                 features_before_prune = list(cumulative_cols)
                 kept_features = list(cumulative_cols)
                 pruned_features = []
@@ -3077,7 +3077,7 @@ def run_full(args: argparse.Namespace) -> None:
                 "prune_reasons":             prune_reasons,
             })
         else:
-            # 无累积特征：基线模型参与 best_model 比较
+
             _cmp_val_base = _best_metric_value(
                 _best_metric_key,
                 val_auc=val_auc_base,
@@ -3104,12 +3104,12 @@ def run_full(args: argparse.Namespace) -> None:
                 "prune_reasons":             {},
             })
 
-        # ── 5e. 外层停止条件 ──────────────────────────────────────
+
         if outer_round >= max_outer_rounds:
             print(f"\n[外层循环] 达到最大外层轮数 {max_outer_rounds}，进入最终评估。")
             break
 
-    # ── 7. 确定最终特征集与模型 ──────────────────────────────────
+
     print(f"\n{'=' * 60}")
     print(
         f"  双层循环结束：外层 {len(outer_loop_logs)} 轮，"
@@ -3118,7 +3118,7 @@ def run_full(args: argparse.Namespace) -> None:
     print(f"  最终累积新特征：{len(cumulative_cols)} 个")
 
     if cumulative_cols:
-        # 每轮大筛已保证全局一致性，最终直接使用累积特征集，无需二次精筛
+
         X_train_aug = _concat_unique_columns(
             [X_train_s[base_kept_cols].reset_index(drop=True),
              pd.DataFrame({c: all_new_train_s[c] for c in cumulative_cols})],
@@ -3156,21 +3156,21 @@ def run_full(args: argparse.Namespace) -> None:
         X_test_final = X_test_s
         X_val_final  = X_val_s
 
-    # ── 8. 使用基线模型确定的固定阈值 ────────────────────────────
+
     print(f"  [阈值] 使用基线模型确定的固定阈值 {best_threshold:.4f}")
 
-    # ── 9. 测试集最终评估 ─────────────────────────────────────────
+
     test_results = evaluate_lr(
         final_model, X_test_final, split.y_test, final_cols,
         "测试集", threshold=best_threshold,
     )
-    print_lr_report(test_results, experiment_name="step3_iterative")
+    print_lr_report(test_results, experiment_name="trail")
 
-    # ── 10. 保存结果 ──────────────────────────────────────────────
+
     stop_reason = all_iteration_logs[-1].stopped_reason if all_iteration_logs else "no_loop"
 
     metadata = {
-        "experiment":          "step3_iterative",
+        "experiment":          "trail",
         "n_candidates":        len(split.available_cols),
         "n_base_features":     len(F_base),
         "n_new_features":      len(cumulative_cols),
@@ -3193,10 +3193,10 @@ def run_full(args: argparse.Namespace) -> None:
     }
     save_results_json(test_results, os.path.join(output_dir, "test_results_final.json"), metadata)
 
-    # 日志分开保存，不塞入 test_results_final.json
+
     logs_dir = os.path.join(output_dir, "logs")
     os.makedirs(logs_dir, exist_ok=True)
-    # inner_loop_log 按外层轮次分组
+
     _inner_grouped: dict[int, list] = {}
     for _log in all_iteration_logs:
         _d = asdict(_log)
@@ -3217,12 +3217,12 @@ def run_full(args: argparse.Namespace) -> None:
         test_results["probabilities"], best_threshold, _sample_indices,
     )
 
-    # ── 模型序列化：final_model + best_model ────────────────────
+
     if ms_cfg.get("enabled", True):
         models_dir = os.path.join(output_dir, "models")
         os.makedirs(models_dir, exist_ok=True)
 
-        # 保存最终模型 + 方程元数据
+
         final_pkl = os.path.join(models_dir, "final_model.pkl")
         _save_model_pkl(final_model, final_pkl)
         eq_info_final = _build_equation_info(
@@ -3243,7 +3243,7 @@ def run_full(args: argparse.Namespace) -> None:
         with open(os.path.join(models_dir, "final_model_info.json"), "w", encoding="utf-8") as f:
             json.dump(final_info, f, ensure_ascii=False, indent=2)
 
-        # 保存最优中间模型 + 方程元数据
+
         _run_full_best_test_results: dict | None = None
         if _best_interim_model is not None:
             best_pkl = os.path.join(models_dir, "best_model.pkl")
@@ -3254,8 +3254,8 @@ def run_full(args: argparse.Namespace) -> None:
             best_eval_fields = {}
             try:
                 _best_new_cols = [c for c in _best_interim_cols if c not in X_test_s.columns]
-                # best_model 可能来自早期外层轮次；后续剪枝会把它依赖的测试特征
-                # 从 all_new_test_s 中移除。这里先使用仍在内存中的列，再按表达式重建缺失列。
+
+
                 _best_existing_test = {
                     c: all_new_test_s[c].reset_index(drop=True)
                     for c in _best_new_cols
@@ -3328,7 +3328,7 @@ def run_full(args: argparse.Namespace) -> None:
             print(f"\n[模型保存] 无中间模型（无累积特征），仅保存 final_model。")
             print(f"  final_model → {final_pkl}")
 
-        # 保存分析者输入文件，并在单进程模式下直接运行分析
+
         _rf_state = {
             "val_base":        val_auc_base,
             "val_pr_auc_base": val_pr_auc_base,
@@ -3372,7 +3372,7 @@ def run_full(args: argparse.Namespace) -> None:
 
     print(f"\n{'=' * 60}")
     print(
-        f"  实验三完成！测试集 ROC-AUC = {test_results['auc']:.4f}  "
+        f"  TRAIL completed. Test ROC-AUC = {test_results['auc']:.4f}  "
         f"PR-AUC = {test_results['pr_auc']:.4f}  "
         f"正类 F1 = {test_results['pos_f1']:.4f}"
     )
@@ -3383,7 +3383,7 @@ def run_full(args: argparse.Namespace) -> None:
 
 
 # ============================================================
-# 辅助函数
+
 # ============================================================
 
 def _build_aug(
@@ -3391,12 +3391,12 @@ def _build_aug(
     new_parts: list[pd.DataFrame],
     cumulative_cols: list[str],
 ) -> pd.DataFrame:
-    """
-    将基础特征 X_base 与历轮累积的新特征 parts 水平拼接。
+    """Implementation details are documented by the public API and repository guide."""
 
-    new_parts 中每个 DataFrame 的 index 已在添加时 reset_index(drop=True)，
-    X_base 也做相应处理，以保证 pd.concat 不因 index 不对齐而引入 NaN。
-    """
+
+
+
+
     if not new_parts:
         return X_base.reset_index(drop=True)
     cum_df = _concat_unique_columns(new_parts)
@@ -3406,7 +3406,7 @@ def _build_aug(
 
 
 # ============================================================
-# 主入口（单进程完整模式 / 两进程模式分发）
+
 # ============================================================
 
 def _compact_eval_results(results: dict) -> dict:
@@ -3437,7 +3437,7 @@ def _compact_eval_results(results: dict) -> dict:
 
 
 # ============================================================
-# Analyst Agent 辅助函数
+
 # ============================================================
 
 def _save_analyst_input(
@@ -3458,7 +3458,7 @@ def _save_analyst_input(
     best_outer_round: int = 0,
     best_test_results: dict | None = None,
 ) -> None:
-    """整理并保存 analyst_input.json，供 phase analyst（PYTHON_LLM）读取。"""
+    """Implementation details are documented by the public API and repository guide."""
     try:
         pos_class   = (labels or {}).get("positive", "positive class (1)")
         neg_class   = (labels or {}).get("negative", "negative class (0)")
@@ -3577,13 +3577,13 @@ def _save_analyst_input(
             "iteration_summary": iteration_summary,
         }
 
-        # 保存到 state_dir（phase analyst 从此处读取）
+
         os.makedirs(state_dir, exist_ok=True)
         input_path = os.path.join(state_dir, "analyst_input.json")
         with open(input_path, "w", encoding="utf-8") as f:
             json.dump(analyst_input, f, ensure_ascii=False, indent=2)
 
-        # 同步镜像到 analysis/ 目录，方便直接查看
+
         analysis_dir = os.path.join(output_dir, "analysis")
         os.makedirs(analysis_dir, exist_ok=True)
         shutil.copy2(input_path, os.path.join(analysis_dir, "analyst_input.json"))
@@ -3594,7 +3594,7 @@ def _save_analyst_input(
 
 
 def _build_analyst_prompt(analyst_input: dict, model_type: str = "final") -> str:
-    """构造传给 LLM 分析者的英文 Prompt。"""
+    """Implementation details are documented by the public API and repository guide."""
     dataset      = analyst_input.get("dataset", {})
     baseline     = analyst_input.get("baseline", {})
     model_data   = analyst_input.get("models", {}).get(model_type, {})
@@ -3705,7 +3705,7 @@ def _run_analyst_core(
     llm_model_name: str = "unknown",
     enable_thinking: bool = True,
 ) -> None:
-    """核心分析逻辑：构造 Prompt → 调用 LLM → 保存报告到 analysis/ 目录。"""
+    """Implementation details are documented by the public API and repository guide."""
     analysis_dir = os.path.join(output_dir, "analysis")
     os.makedirs(analysis_dir, exist_ok=True)
     models_dir = os.path.join(output_dir, "models")
@@ -3717,7 +3717,7 @@ def _run_analyst_core(
         "structured Markdown report in English. Be evidence-based and concise."
     )
 
-    # ── final model 报告 ──────────────────────────────────────
+
     print("  [分析者] 正在生成 final model 分析报告...")
     final_prompt = _build_analyst_prompt(analyst_input, model_type="final")
     try:
@@ -3728,10 +3728,10 @@ def _run_analyst_core(
     with open(os.path.join(analysis_dir, "analyst_report_final.md"), "w", encoding="utf-8") as f:
         f.write(final_report)
 
-    # ── best model 报告 ───────────────────────────────────────
+
     is_same = analyst_input.get("models", {}).get("best", {}).get("is_same_as_final", True)
     if is_same:
-        # best_model 与 final_model 特征集相同，直接复用完整报告
+
         best_report = final_report
         print("  [分析者] best_model 与 final_model 相同，复用 final 完整报告。")
     else:
@@ -3745,7 +3745,7 @@ def _run_analyst_core(
     with open(os.path.join(analysis_dir, "analyst_report_best.md"), "w", encoding="utf-8") as f:
         f.write(best_report)
 
-    # ── 保存元数据 ────────────────────────────────────────────
+
     meta = {
         "llm_model":             llm_model_name,
         "timestamp":             datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -3764,23 +3764,23 @@ def _rebuild_pruned_test_cols(
     proposal_registry: dict,
     X_test_raw: pd.DataFrame,
 ) -> dict[str, pd.Series]:
-    """
-    Re-compute LLM-proposed test features that are absent from cum_test_feats.parquet
-    but are still needed to evaluate an earlier saved best_model. This is the secondary
-    fallback: 正常情况下 run_ml_round 已把物理档案维护为"只增不减"，物理列齐全，
-    根本不会走到这里；本函数覆盖旧 run / 断点续跑 / 状态文件不全等物理列确实缺失的场景。
+    """Implementation details are documented by the public API and repository guide."""
 
-    与旧实现的区别（关键修复）：旧实现把每个缺失特征的表达式只在原始字段 X_test_raw
-    上 eval，无法重建"二阶特征"——即表达式里引用了其它衍生特征（如
-    df['car_ownership_potential']）的特征。这里改为复用 recompute_prior_features：
-    按 (outer_round, inner_round) 依赖序递归重算 *整个* registry 的原始值，namespace
-    随计算推进累积前序结果，从而正确解析特征间依赖；最后只对目标特征套其自身 scaler。
-    """
+
+
+
+
+
+
+
+
+
+
     if not missing_cols:
         return {}
 
-    # 传入全部 registry 特征（含已被剪枝的），让 recompute_prior_features 按接受顺序
-    # 逐个 eval、namespace 累积前序原始值，递归解析依赖链。返回 dict[name → 原始值Series]。
+
+
     all_feats = list(proposal_registry.keys())
     try:
         raw_vals = recompute_prior_features(X_test_raw, all_feats, proposal_registry)
@@ -3855,7 +3855,7 @@ def main() -> None:
         run_analyst(args)
         return
 
-    # 不指定 --phase：单进程完整模式（需要 srui310_qwen 环境）
+
     run_full(args)
 
 

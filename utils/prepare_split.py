@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""
-utils/prepare_split.py — 预计算并缓存 DataSplit（供 sweep 加速使用）
+"""Implementation details are documented by the public API and repository guide."""
 
-用法：
-  python3 utils/prepare_split.py \
-      --config step1_baseline/config.yaml \
-      --data-dir /path/to/data \
-      --cache-path /path/to/cache.pkl \
-      --total-n 6000 \
-      --val-ratio 0.1 \
-      --test-ratio 0.1
-"""
+
+
+
+
+
+
+
+
+
+
 
 import argparse
 import os

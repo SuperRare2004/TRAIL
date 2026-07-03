@@ -3,192 +3,196 @@
 **Transportation Regression Agent with Iterative Learning**
 
 TRAIL is an auditable LLM-statistical framework for automated feature
-engineering in transportation behaviour analysis. It couples behaviourally
-motivated feature proposals from large language model agents with executable
-validation, deterministic statistical screening, validation-based semantic
-pruning, and interpretable logistic regression.
+engineering in transportation behaviour analysis. A Feature Exploration Agent
+proposes behaviourally meaningful transformations, deterministic statistical
+filters remove unsupported candidates, and a Semantic Pruning Agent refines
+the feature set using validation evidence. The final representation is fitted
+with logistic regression and evaluated on a held-out test set.
 
-This repository accompanies the manuscript **“Automating Transportation
-Behaviour Analysis with Iterative Large Language Model Agents.”**
-
-[中文说明](README.zh-CN.md) · [Reproduction guide](docs/reproduction.md) ·
-[Data contract](docs/data.md) · [Architecture](docs/architecture.md)
+This repository accompanies the manuscript **?Automating Transportation
+Behaviour Analysis with Iterative Large Language Model Agents.?**
 
 ## Method
 
-TRAIL follows six stages:
+The pipeline contains six stages:
 
-1. Build a task-aligned representation and split the data into training,
-   validation, and held-out test partitions.
-2. Statistically screen the base features and fit a logistic-regression
-   baseline.
-3. Ask the Feature Exploration Agent for executable, behaviourally motivated
-   transformations.
-4. Execute, normalize, and screen candidates using training data only.
-5. Evaluate interim models on the validation set and let the Semantic Pruning
-   Agent remove weak or redundant features.
-6. Select the final model using validation performance, evaluate it once on
-   the test set, and optionally generate an analyst report.
+1. Load task-aligned tabular data and create stratified train, validation, and
+   test partitions.
+2. Screen the base representation and fit the logistic-regression baseline.
+3. Generate executable feature proposals with the Feature Exploration Agent.
+4. Execute, normalize, and statistically screen candidate features using the
+   training partition.
+5. Evaluate interim models on validation data and apply semantic pruning.
+6. Select the final model by validation performance and evaluate it on the
+   held-out test partition.
 
-The implementation stores feature expressions, rationales, screening evidence,
-pruning decisions, scaler parameters, coefficients, and evaluation artifacts
-to make the modelling trajectory inspectable.
+TRAIL records feature expressions, behavioural rationales, screening evidence,
+pruning decisions, model coefficients, and evaluation artifacts.
 
-## Paper experiments
+## Repository structure
+
+~~~text
+.
+|-- trail/
+|   |-- main.py                  # TRAIL pipeline and phase entry points
+|   |-- llm_propose_round.py     # Feature Exploration Agent process
+|   `-- config.yaml              # paper main-configuration defaults
+|-- direct_llm/
+|   |-- main.py                  # Direct LLM baseline
+|   `-- config.yaml
+|-- llm/
+|   |-- client.py                # Transformers and vLLM clients
+|   |-- feature_skill.py         # proposal execution and feedback
+|   `-- rag.py                   # retrieval and contextual statistics
+|-- utils/
+|   |-- data.py                  # loading and leakage-safe splitting
+|   |-- feature_selection.py     # correlation, MI, VIF, and L1 filters
+|   |-- metrics.py               # evaluation and result serialization
+|   `-- sampling.py              # training-only oversampling
+|-- data/example/                # synthetic schema example
+|-- requirements/
+|   |-- requirements-ml.txt      # exported ML environment
+|   |-- requirements-llm.txt     # exported LLM environment
+|   `-- environment.txt          # GPU, driver, and CUDA information
+|-- docs/
+|   |-- architecture.md
+|   |-- data.md
+|   `-- reproduction.md
+|-- luban_start_main_LPMC.sh
+|-- luban_start_main_swissmetro.sh
+|-- luban_start_sensitivity_LPMC.sh
+|-- luban_start_sensitivity_swissmetro.sh
+|-- luban_start_ablation_LPMC.sh
+`-- luban_start_ablation_swissmetro.sh
+~~~
+
+## Environments
+
+The Luban workflow uses separate Python environments for the ML and LLM
+processes.
+
+~~~bash
+# ML environment
+python -m pip install -r requirements/requirements-ml.txt
+
+# LLM environment
+python -m pip install -r requirements/requirements-llm.txt
+~~~
+
+The recorded server uses an NVIDIA A100-SXM4-80GB GPU, driver 575.57.08, and
+CUDA 12.9. See [requirements/environment.txt](requirements/environment.txt) for
+the captured hardware output.
+
+GPU packages must match the CUDA stack available on the target machine.
+TRAIL supports separate executables through TRAIL_PYTHON_ML and
+TRAIL_PYTHON_LLM.
+
+## Data
 
 The paper evaluates two datasets:
 
 - **LPMC**: London Passenger Mode Choice.
 - **Swissmetro**: stated-preference mode choice.
 
-The public launchers separate the three experimental purposes explicitly:
+Research data are not distributed in this repository. Each prepared dataset
+directory must contain:
 
-| Purpose | LPMC | Swissmetro |
+~~~text
+<dataset>/
+??? columns.json
+??? description.json
+??? rag.json
+??? one-or-more.csv
+~~~
+
+See [docs/data.md](docs/data.md) and data/example/ for the expected schema.
+
+## Experiments
+
+Each dataset has dedicated launchers for the paper comparison, one-factor
+sensitivity analysis, and agent ablation.
+
+| Experiment | LPMC | Swissmetro |
 |---|---|---|
-| Main comparison | luban_start_main_LPMC.sh | luban_start_main_swissmetro.sh |
+| Paper comparison | luban_start_main_LPMC.sh | luban_start_main_swissmetro.sh |
 | Sensitivity analysis | luban_start_sensitivity_LPMC.sh | luban_start_sensitivity_swissmetro.sh |
 | Agent ablation | luban_start_ablation_LPMC.sh | luban_start_ablation_swissmetro.sh |
 
-The main launchers use the selected paper setting:
+### Paper comparison
 
-- total sample size: 8000
-- feature-exploration rounds per outer loop: 2
-- evaluation/pruning rounds: 2
-- fixed split seeds: 0, 1, 7, and 42
-
-They produce the LR baseline (outer_loop=0), full TRAIL (outer_loop=2), and
-Direct LLM baseline through the same execution path used by the sensitivity
-runner.
+The main launchers use total_n=8000, two feature-exploration rounds, two
+evaluation/pruning rounds, and seeds 0, 1, 7, and 42. They evaluate the LR
+baseline, TRAIL, and Direct LLM under the same split protocol.
 
 ~~~bash
-# Full four-seed main comparison
 bash luban_start_main_LPMC.sh
 bash luban_start_main_swissmetro.sh
 
-# A single seed for a smoke run
+# Single-seed smoke run
 bash luban_start_main_LPMC.sh 42
+~~~
 
-# Full one-factor sensitivity grid
+### Sensitivity analysis
+
+The sensitivity launchers evaluate:
+
+- total sample size in {4000, 6000, 8000, 10000};
+- feature-exploration rounds in {1, 2, 3, 4, 5};
+- evaluation/pruning snapshots from 0 through 5.
+
+~~~bash
 bash luban_start_sensitivity_LPMC.sh 0 1 7 42
 bash luban_start_sensitivity_swissmetro.sh 0 1 7 42
+~~~
 
-# Four-condition proposal/pruning ablation
+### Agent ablation
+
+The ablation launchers evaluate the four combinations of Feature Exploration
+Agent and Semantic Pruning Agent enabled or disabled.
+
+~~~bash
 bash luban_start_ablation_LPMC.sh 0 1 7 42
 bash luban_start_ablation_swissmetro.sh 0 1 7 42
 ~~~
 
-These jobs are computationally expensive and expect the two-environment GPU
-setup described below. See [docs/reproduction.md](docs/reproduction.md) before
-launching a complete grid.
-
-## Repository layout
-
-~~~text
-.
-├── data/example/              # small synthetic data contract example
-├── docs/                      # method, data, configuration, reproduction
-├── llm/                       # LLM client, feature agent, and RAG
-├── step3_iterative/           # TRAIL iterative feature-engineering pipeline
-├── step4_direct/              # Direct LLM baseline
-├── tests/                     # repository and launcher contract tests
-├── utils/                     # data, screening, metrics, and sampling
-├── luban_start_main_*.sh
-├── luban_start_sensitivity_*.sh
-└── luban_start_ablation_*.sh
-~~~
-
-The internal names step3_iterative and step4_direct are intentionally kept for
-compatibility with existing states, result metadata, and Luban runs.
-
-## Installation
-
-Python 3.10 or newer is required.
-
-~~~bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e .
-pip install -r requirements/llm.txt
-~~~
-
-TRAIL uses separate Python environments on Luban because RAPIDS/cuML and the
-local Qwen inference stack may require incompatible CUDA runtimes:
-
-- TRAIL_PYTHON_ML: pandas, scikit-learn, imbalanced-learn, and optionally
-  RAPIDS/cuML.
-- TRAIL_PYTHON_LLM: PyTorch, Transformers, and the selected local model.
-
-requirements/gpu.txt documents the non-portable GPU components. Install RAPIDS
-and vLLM using versions compatible with the host CUDA driver.
-
-## Data
-
-Raw LPMC and Swissmetro data are not committed. Prepare one directory per
-dataset containing:
-
-~~~text
-data/<dataset>/
-├── columns.json
-├── description.json
-├── rag.json
-└── *.csv
-~~~
-
-CSV files may be nested. Metadata schemas and validation rules are documented
-in [docs/data.md](docs/data.md); data/example provides a runnable-format example
-without publishing research data.
-
-## Machine-specific configuration
-
-The checked launchers retain the Luban defaults used for the reported
-experiments. Override paths without editing the scripts:
+Machine-specific paths can be supplied without editing the launchers:
 
 ~~~bash
 export TRAIL_DATA_DIR=/path/to/LPMC
 export TRAIL_OUTPUT_DIR=/path/to/results/LPMC
 export TRAIL_PYTHON_ML=/path/to/ml-env/bin/python
 export TRAIL_PYTHON_LLM=/path/to/llm-env/bin/python
-
 bash luban_start_main_LPMC.sh 42
 ~~~
 
-Command-line values supplied by a launcher override YAML defaults. The exact
-precedence and all supported environment variables are listed in
-[docs/configuration.md](docs/configuration.md).
-
 ## Outputs
 
-Results are written below the configured dataset output directory:
+A paper-comparison run writes:
 
 ~~~text
-<run>/
-├── step3_iterative/
-│   └── total_n=8000/inner_loop=2/
-│       ├── _state/
-│       ├── outer_loop=0/
-│       └── outer_loop=2/
-└── step4_direct/
-    └── total_n=8000/
+<output>/<run>/
+??? trail/
+?   ??? total_n=8000/inner_loop=2/
+?       ??? _state/
+?       ??? outer_loop=0/
+?       ??? outer_loop=2/
+??? direct_llm/
+    ??? total_n=8000/
 ~~~
 
-The output tree includes JSON metrics, selected features, model files, state
-snapshots, audit logs, and optional analyst reports. Generated data, states,
-logs, and results are excluded from Git.
+The output includes JSON metrics, selected features, trained models, proposal
+and pruning records, state snapshots, and optional analyst reports.
 
-## Reproducibility boundary
+## Reproducibility
 
-The data split, statistical screening, oversampling, and logistic-regression
-settings use explicit random seeds. Fresh LLM generation is not guaranteed to
-be bit-for-bit identical across model revisions, Transformers versions, CUDA
-libraries, or GPU hardware even at temperature zero. Strict replay therefore
-requires pinning the complete software/model environment and preserving the
-proposal and pruning responses stored in the state artifacts.
+Data splitting, oversampling, statistical screening, and logistic regression
+use explicit random seeds. Exact LLM replay also depends on the model revision,
+Transformers and CUDA versions, GPU kernels, and stored proposal/pruning
+responses. The launchers preserve the parameter values used for the paper.
 
-## Citation
+See [docs/reproduction.md](docs/reproduction.md) for the full procedure.
 
-Please cite the accompanying manuscript and this software. Machine-readable
-metadata are provided in [CITATION.cff](CITATION.cff).
+## Citation and license
 
-## License
-
-This project is released under the [MIT License](LICENSE).
+Citation metadata are provided in [CITATION.cff](CITATION.cff). The software is
+released under the [MIT License](LICENSE).

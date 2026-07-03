@@ -1,27 +1,27 @@
-"""
-utils/data.py —— 统一数据加载与三划分
-========================================
+"""Implementation details are documented by the public API and repository guide."""
 
-所有四步实验共用同一份数据准备逻辑。
-数据在进入此模块之前已完成全部预处理（编码、衍生列等），
-本模块只负责：加载 → 缺失值填充 → 三划分。
 
-目录结构约定（data_dir 示例：data/example）
------------------------------------------
-  data_dir/
-    columns.json    — {"feature_cols": [...], "target_col": "..."}
-    description.json — {"labels": {...}, "field_descriptions": {...}}
-    rag.json        — {"domain_knowledge": [...], "rag_config": {...}}
-    *.csv           — 数据文件（可多级子目录，递归扫描）
 
-对外接口
---------
-DataSplit          : 三划分结果容器（dataclass）
-load_meta()        : 从 columns.json 读取 feature_cols / target_col
-load_description() : 从 description.json + rag.json 读取 Prompt/RAG 元数据
-load_and_split()   : 加载 + 缺失值填充 + 三划分
-print_split_info() : 打印划分摘要
-"""
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 from __future__ import annotations
 
@@ -36,17 +36,17 @@ from sklearn.model_selection import train_test_split
 
 
 # ============================================================
-# DataSplit：三划分结果容器
+
 # ============================================================
 
 @dataclass
 class DataSplit:
-    """
-    存放 train / val / test 三划分结果。
+    """Implementation details are documented by the public API and repository guide."""
 
-    X_*_raw 为原始数值列（尚未标准化）；
-    标准化由各实验主文件自行处理，以便灵活控制新特征的缩放方式。
-    """
+
+
+
+
     X_train_raw:    pd.DataFrame
     X_val_raw:      pd.DataFrame
     X_test_raw:     pd.DataFrame
@@ -59,14 +59,14 @@ class DataSplit:
 
 
 # ============================================================
-# 元数据读取接口
+
 # ============================================================
 
 def load_meta(data_dir: str) -> tuple[list[str], str]:
-    """
-    从 data_dir/columns.json 读取特征列和目标列。
-    返回 (feature_cols, target_col)。
-    """
+    """Implementation details are documented by the public API and repository guide."""
+
+
+
     path = os.path.join(data_dir, "columns.json")
     if not os.path.isfile(path):
         raise FileNotFoundError(f"未找到 columns.json，期望路径：{os.path.abspath(path)}")
@@ -80,29 +80,29 @@ def load_meta(data_dir: str) -> tuple[list[str], str]:
 def load_description(
     data_dir: str,
 ) -> tuple[dict[str, str], list[str], dict[str, str], dict]:
-    """
-    从 data_dir/description.json 读取字段说明和标签描述，
-    从 data_dir/rag.json 读取领域知识和 RAG 配置。
-    返回 (field_descriptions, domain_knowledge, labels, rag_config)。
+    """Implementation details are documented by the public API and repository guide."""
 
-    必须包含的顶级键
-    ----------------
-    field_descriptions : {列名: 字段说明} 字典，用于 LLM Prompt 中的特征描述。
-    labels             : 目标变量的业务语义描述字典。
-        positive       : 目标变量=1 的含义（如 "accept"）
-        negative       : 目标变量=0 的含义（如 "reject"）
-        record_unit    : 数据记录单位（如 "dispatch record"）
-        task_context   : step4 LLM 角色/任务描述文本
-        domain_context : 业务领域描述，用于 feature_skill 提示
-        feature_hints  : 特征工程优先方向提示，用于 feature_skill 提示
 
-    rag.json 必须包含的顶级键
-    ------------------------
-    domain_knowledge : 领域知识文本列表，加入 RAG 检索池。
-    rag_config : RAG 配置字典，包含 key_features / buckets / categoricals /
-                 interactions 四个子节点，驱动 KnowledgeBase.build() 的
-                 数据集专有逻辑。
-    """
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     description_path = os.path.join(data_dir, "description.json")
     rag_path = os.path.join(data_dir, "rag.json")
 
@@ -132,11 +132,11 @@ def load_description(
 
 
 # ============================================================
-# 内部辅助：CSV 文件扫描 + 加载
+
 # ============================================================
 
 def _find_csv_files(data_dir: str) -> list[str]:
-    """递归扫描 data_dir 下所有 CSV 文件（忽略隐藏目录）。"""
+    """Implementation details are documented by the public API and repository guide."""
     files: list[str] = []
     for root, dirs, filenames in os.walk(data_dir):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
@@ -153,10 +153,10 @@ def _load_raw_csv(
     candidate_cols: list[str],
     target_col: str,
 ) -> tuple[pd.DataFrame, list[str]]:
-    """
-    读取 CSV 文件列表，与 candidate_cols 求交（以数据实际存在的列为准）。
-    返回 (合并 DataFrame，实际可用特征列列表)。
-    """
+    """Implementation details are documented by the public API and repository guide."""
+
+
+
     schema_cols = set(pd.read_csv(files[0], nrows=0).columns)
     if target_col not in schema_cols:
         raise ValueError(f"目标变量 '{target_col}' 不在 CSV 列中")
@@ -179,7 +179,7 @@ def _load_raw_csv(
 
 
 # ============================================================
-# 核心接口：load_and_split()
+
 # ============================================================
 
 def load_and_split(
@@ -190,27 +190,27 @@ def load_and_split(
     random_state: int = 42,
     cache_path: str | None = None,
 ) -> DataSplit:
-    """
-    一体化完成：加载 → 缺失值填充 → 三划分。
+    """Implementation details are documented by the public API and repository guide."""
 
-    特征列和目标列从 data_dir/columns.json 自动读取；
-    数据文件递归扫描 data_dir 下所有 *.csv。
-    传入的 CSV 数据应已完成全部预处理（编码、衍生列等）。
 
-    无泄露保证
-    ----------
-    · 缺失值填充值（均值/中位数）：仅从训练集计算，再应用到 val / test；
-    · StandardScaler 由各实验主文件在切分后自行 fit，不在此处做；
-    · 超参搜索和阈值搜索均在验证集上进行，测试集全程不可见。
 
-    三划分策略
-    ----------
-    · 按 val_ratio / test_ratio 比例从 total_n 条样本中计算三划分大小；
-      train_n = total_n - val_n - test_n（嵌套保证）。
-    · 验证集：最先从全量数据用 random_state 做分层抽样，取 val_n 条；
-    · 测试集：从剩余数据以 random_state+1 为种子分层抽样，取 test_n 条；
-    · 训练集：从再剩余数据以 random_state+2 打乱后取前 train_n 条。
-    """
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     val_n   = round(total_n * val_ratio)
     test_n  = round(total_n * test_ratio)
     train_n = total_n - val_n - test_n
@@ -238,7 +238,7 @@ def load_and_split(
             f"val_n={val_n:,} + test_n={test_n:,} >= 全量数据 {n_total:,}，请减小 val_n 或 test_n"
         )
 
-    # ── 1. 固定验证集 ────────────────────────────────────────────
+
     X_pool_A, X_val_raw, y_pool_A, y_val = train_test_split(
         X_all, y_all, test_size=val_n, random_state=random_state, stratify=y_all,
     )
@@ -249,7 +249,7 @@ def load_and_split(
     y_val     = y_val.reset_index(drop=True)
     print(f"验证集（固定）：{val_n:,} 条（random_state={random_state}，分层抽样）")
 
-    # ── 2. 固定测试集 ────────────────────────────────────────────
+
     X_pool_B, X_test_raw, y_pool_B, y_test = train_test_split(
         X_pool_A, y_pool_A, test_size=test_n, random_state=random_state + 1, stratify=y_pool_A,
     )
@@ -260,7 +260,7 @@ def load_and_split(
     y_test     = y_test.reset_index(drop=True)
     print(f"测试集（固定）：{test_n:,} 条（random_state={random_state + 1}，分层抽样）")
 
-    # ── 3. 训练集（嵌套保证）────────────────────────────────────
+
     pool_size = len(X_pool_B)
     perm      = np.random.default_rng(random_state + 2).permutation(pool_size)
 
@@ -300,11 +300,11 @@ def load_and_split(
 
 
 # ============================================================
-# 辅助：打印划分摘要
+
 # ============================================================
 
 def print_split_info(split: DataSplit, labels: dict[str, str] | None = None) -> None:
-    """打印三划分的样本量与正负比例。"""
+    """Implementation details are documented by the public API and repository guide."""
     pos_lbl = (labels or {}).get("positive", "正类")
     neg_lbl = (labels or {}).get("negative", "负类")
 
