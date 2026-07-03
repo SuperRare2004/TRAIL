@@ -1,0 +1,105 @@
+# ============================================================
+# 实验三：LLM 迭代特征构建 + 逻辑回归（step3_iterative）
+# ============================================================
+
+# ── 数据（与实验一完全一致，保证可比）──────────────────────
+# data_dir 指向数据集文件夹（含 columns.json、description.json、rag.json 及 CSV 数据文件）
+# feature_cols / target_col 从 data_dir/columns.json 自动读取，无需在此配置
+data_dir: "../data/NHTS"
+fillna_strategy: median
+
+# ── 数据划分（与实验一相同的随机种子，保证同一划分）────────
+split:
+  val_n: 2000              # 固定验证集条数（敏感性分析时保持不变）
+  test_n: 2000             # 固定测试集条数（由 random_state 分层抽样，不受 train_n 影响）
+  train_n: 10000           # 训练集条数（0 = 全量剩余）
+  random_state: 42         # 控制分层抽样；同值跨 step 保证各集一致
+
+# ── 特征选择（基线阶段，与实验一同口径）─────────────────────
+feature_selection:
+  correlation_threshold: 0.90   # 放宽（原 0.85）：只剔除极高相关对
+  mi_threshold:          0.003  # 放宽（原 0.005）：减少无关过滤
+  vif_threshold:         10.0   # 放宽（原 10.0）：允许适度共线性
+  l1_C:                  0.3    # 放宽（原 0.1）：L1 正则更弱，保留更多特征
+  # F_base 与 LLM 衍生特征冗余时如何取舍（迭代中每轮联合大筛后生效）：
+  #   joint_filter  —— 联合大筛对 F_base 同样生效，基础特征可被剔除（真正联合筛选；
+  #                    基线不再恒定，论文需说明基线特征可能被联合筛选部分替换/删除）。
+  #   protect_base  —— F_base 永远全保留，强制删除与基础特征高相关
+  #                    （|r| ≥ correlation_threshold）的 LLM 衍生特征（严格在基线上做加法）。
+  base_redundancy_policy: joint_filter
+
+# ── LLM 配置 ──────────────────────────────────────────────
+# 该配置同时用于：特征提案、LLM 剪枝、交通分析 Agent。
+llm:
+  backend: "transformers"            # transformers | vllm
+  model_name_or_path: "Qwen/Qwen3.5-9B"
+  torch_dtype: "auto"                # auto | float16 | bfloat16 | float32
+  device: "auto"                     # auto | cuda:0 | cpu
+  max_new_tokens: 4096
+  temperature: 0.0                   # 0=贪心解码，尽量保证同一输入下输出一致
+
+# ── LLM 特征构建技能（每轮参数）──────────────────────────────
+# 注：每轮实际保留多少新特征由下方 feature_selection 大筛（corr/MI/VIF/L1）决定，
+# 不设“数量上限”这一旋钮（原 top_k 在迭代流水线中从未生效，已移除）。
+feature_skill:
+  max_proposals: 4         # 每轮 LLM 最多提案多少个新特征（可被 sweep 的 --max-proposals 覆盖）
+  min_train_corr: 0.02      # 候选新特征与目标的 Pearson |r| 最低阈值
+  corr_redundancy_threshold: 0.85  # 与已有特征的相关性冗余阈值
+  # 是否允许“递归特征”（表达式引用其它 LLM 衍生特征：前序轮或同批次提案）。
+  # true=允许构造二阶/高阶特征（现状）；false=只保留仅由原始字段构成的一阶特征。
+  # 可被 sweep 的 --allow-recursive-features 覆盖。
+  allow_recursive_features: true
+
+# ── 内层循环控制（每外层轮次内的 LLM 特征提案循环）──────────
+inner_loop:
+  max_rounds: 5             # 内层：每个外层轮次内 LLM 最多提案多少轮
+  early_stop: true          # 早停仅对 no_proposals / all_exec_failed 生效；无 CV 增益门控
+
+# ── 外层循环控制（提案 → 回归 → LLM剪枝 的完整大循环）────────
+# outer_loop.max_rounds=0 → 退化为纯基线（等同 step1）
+# outer_loop.max_rounds=1 + inner_loop.max_rounds=1 → 约等同 step2
+outer_loop:
+  max_rounds: 3             # 外层大循环最多轮数（0=纯基线；最后一轮不剪枝，直接最终评估）
+  prune_max_remove: 3       # 每次 LLM 剪枝最多删除的特征数（防止过激剪枝；-1 = 不限制）
+
+# ── 过采样（数据层面处理类别不平衡；在特征选择后、模型训练前施加；仅对训练集）──
+oversampling:
+  method: smote           # none | smote | borderline_smote | adasyn | random
+  k_neighbors: 5         # SMOTE / BorderlineSMOTE / ADASYN 邻居数
+  sampling_strategy: auto  # "auto"=上采样至 1:1；float=少数类/多数类目标比例
+
+# ── 类别不平衡处理 ─────────────────────────────────────────
+class_imbalance:
+  # sweep 中 step3 已使用 SMOTE 处理训练集类别不平衡，因此默认不再额外提高正类权重。
+  # 双层循环所有轮次的中间模型沿用同一组 (pos_weight, C)，
+  # 保证每轮增益比较的超参一致，"特征贡献"与"超参贡献"完全分离。
+  pos_weight: 1
+  C: 1.0
+  l1_class_weight: balanced
+
+# ── 模型保存 ────────────────────────────────────────────────
+model_save:
+  enabled: true
+  # 用于选择最优外层轮次的指标（在验证集上计算，不接触测试集）
+  # val_roc_auc    ：验证集 ROC-AUC（默认，阈值无关）
+  # val_pr_auc     ：验证集 PR-AUC（正类敏感，阈值无关，适合样本不平衡场景）
+  # val_f1_positive：验证集正类F1（在 threshold_search.candidates 中选最优阈值后计算）
+  # val_accuracy   ：验证集 Accuracy（使用固定阈值计算）
+  best_metric: val_f1_positive
+
+# ── 决策阈值搜索 ────────────────────────────────────────────
+threshold_search:
+  # enabled: true  → 在验证集上搜索最优决策阈值（从 candidates 中选最优）
+  # enabled: false → 固定使用 fixed_threshold（默认 0.5）
+  # 注：迭代循环内的增益判定始终使用阈值无关的 pr_auc/roc_auc，不受此开关影响。
+  enabled: true
+  fixed_threshold: 0.5
+  metric: f1_positive
+  candidates: [0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85]
+
+# ── 逻辑回归训练（C/class_weight 由搜索决定；mode=fixed 时读取此处）──
+model:
+  max_iter: 1000
+  solver: lbfgs
+  random_state: 42
+  device: cpu               # cpu | gpu

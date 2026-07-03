@@ -1,0 +1,61 @@
+# Python bytecode and local caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Virtual environments and local environment files
+.venv/
+venv/
+env/
+ENV/
+.env
+.env.*
+!.env.example
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+
+# Raw data: keep optional documentation/placeholders, ignore dataset contents
+data/*
+!data/.gitkeep
+!data/README.md
+!data/example/
+!data/example/**
+
+# Experiment outputs
+results/
+
+# Common generated experiment artifacts
+*.log
+*.out
+*.err
+nohup.out
+*.pkl
+*.pickle
+*.joblib
+*.parquet
+*.npy
+*.npz
+*.pt
+*.pth
+*.onnx
+checkpoints/
+wandb/
+mlruns/
+runs/
+
+# Build and packaging outputs
+build/
+dist/
+*.egg-info/
+
+# Claude Code Memory
+memory/

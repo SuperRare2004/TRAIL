@@ -1,0 +1,100 @@
+{
+  "domain_knowledge": [
+    "pickup_eda is the estimated road distance (metres) from the driver to the pickup point. Longer pickup distances increase both time cost and fuel cost, which typically reduces the driver's willingness to accept. Distances above 3000 m are considered long-range pickups; acceptance rates drop noticeably.",
+    "pickup_eta is the estimated pickup duration (seconds). It represents a time cost similar to pickup_eda. The two are highly correlated under normal traffic but diverge significantly during congestion.",
+    "The ratio of pickup distance to drop-off distance (pickup_eda / dropoff_eda) reflects the deadhead fraction. A higher ratio means a larger share of the trip is uncompensated driving, reducing net revenue. An ideal order has pickup distance much smaller than drop-off distance.",
+    "dropoff_eda is the estimated road distance for the passenger trip (metres), representing order length. Longer orders generally yield higher revenue, though return-trip cost should also be considered. Short orders (under 2000 m) typically have lower acceptance rates.",
+    "dropoff_eta is the estimated passenger trip duration (minutes). Longer durations usually correlate with higher order value.",
+    "driver_price is the fixed fare the driver earns for this order (yuan). Price is the most direct driver of acceptance decisions. Revenue per km (driver_price / dropoff_eda × 1000) is a key indicator of order quality.",
+    "broadcast_seq_shift indicates how many dispatches the driver has received during the current shift. A higher count means longer online time; the driver may be more fatigued, though experienced drivers tend to stay active longer.",
+    "Dividing take_seq_shift by broadcast_seq_shift gives the in-shift acceptance rate. Drivers with a high historical acceptance rate are more likely to accept the current order, reflecting their preference and work state.",
+    "income_shift_cum is the cumulative income earned in the current shift. When it approaches the driver's income target, willingness to continue may drop. Conversely, drivers with low cumulative income tend to be more eager to accept.",
+    "Peak hours (7-9h and 17-19h) are when demand is highest and acceptance rates are typically at their peak. Midday (11-13h) and late night (22-6h) show relatively lower acceptance rates.",
+    "Weekend demand patterns differ from weekdays. Weekends usually show higher late-night demand and lower morning-peak demand.",
+    "Key factors affecting driver acceptance (ranked by importance): 1. Order revenue (driver_price); 2. Pickup cost (pickup_eda, pickup_eta); 3. Deadhead ratio (pickup_eda / dropoff_eda); 4. Current work state (income_shift_cum, take_seq_shift); 5. Time factors (hour, is_weekend)."
+  ],
+
+  "rag_config": {
+    "_comment": "RAG 配置节点。所有字段引用必须与实际 CSV 数据列名完全一致，否则 build() 时会报错。更换数据集时，只需修改此文件，代码无需改动。",
+
+    "key_features": [
+      {"field": "driver_price",      "display": "Price"},
+      {"field": "pickup_eda",        "display": "Pickup dist."},
+      {"field": "accept_rate_shift", "display": "Shift accept rate"},
+      {"field": "income_shift_cum",  "display": "Shift income"},
+      {"field": "pickup_dist_ratio", "display": "Deadhead ratio"}
+    ],
+
+    "buckets": {
+      "_comment": "数值分桶规格。method='quantile' 时从训练集动态计算分位数；method='fixed' 时使用固定边界。label_format 模板变量：{q1}=第1分位值，{q2}=第2分位值（以此类推）。",
+
+      "price": {
+        "field":        "driver_price",
+        "method":       "quantile",
+        "quantiles":    [0.33, 0.66],
+        "label_format": ["low(<{q1:.0f})", "mid({q1:.0f}-{q2:.0f})", "high(>{q2:.0f})"]
+      },
+      "pickup": {
+        "field":   "pickup_eda",
+        "method":  "fixed",
+        "edges":   [0, 1000, 3000, "inf"],
+        "labels":  ["short(<1km)", "mid(1-3km)", "long(>3km)"]
+      },
+      "accept_rate": {
+        "field":        "accept_rate_shift",
+        "method":       "quantile",
+        "quantiles":    [0.33, 0.66],
+        "label_format": ["low-ar(<{q1:.2f})", "mid-ar({q1:.2f}-{q2:.2f})", "high-ar(>{q2:.2f})"]
+      },
+      "deadhead": {
+        "field":        "pickup_dist_ratio",
+        "method":       "quantile",
+        "quantiles":    [0.33, 0.66],
+        "label_format": ["low-dr(<{q1:.2f})", "mid-dr({q1:.2f}-{q2:.2f})", "high-dr(>{q2:.2f})"]
+      },
+      "income": {
+        "field":        "income_shift_cum",
+        "method":       "quantile",
+        "quantiles":    [0.33, 0.66],
+        "label_format": ["low(<{q1:.0f})", "mid({q1:.0f}-{q2:.0f})", "high(>{q2:.0f})"]
+      }
+    },
+
+    "categoricals": {
+      "_comment": "类别维度规格。三种方法：direct（单列值映射）、one_hot（N列独热，取值为1的列对应标签）、cyclical（sin/cos列对，经arctan2映射到语义标签）。",
+
+      "period": {
+        "method":   "cyclical",
+        "sin_col":  "hour_sin",
+        "cos_col":  "hour_cos",
+        "modulus":  24,
+        "bins": [
+          [5,  10, "Morning peak"],
+          [10, 14, "Midday"],
+          [14, 17, "Afternoon"],
+          [17, 21, "Evening peak"],
+          [21, 24, "Night"],
+          [0,  5,  "Late night"]
+        ]
+      },
+      "weekend": {
+        "method":    "direct",
+        "field":     "is_weekend",
+        "value_map": {"1": "weekend", "0": "weekday"}
+      },
+      "day_of_week": {
+        "method":  "one_hot",
+        "columns": ["day_of_week_1", "day_of_week_2", "day_of_week_3",
+                    "day_of_week_4", "day_of_week_5", "day_of_week_6", "day_of_week_7"],
+        "labels":  ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+      }
+    },
+
+    "interactions": [
+      ["price",       "pickup"],
+      ["accept_rate", "period"],
+      ["weekend",     "period"],
+      ["deadhead",    "price"]
+    ]
+  }
+}
