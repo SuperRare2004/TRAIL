@@ -118,7 +118,7 @@ variables, so the experiment logic is identical across datasets.
 
 | Experiment | Launcher |
 |---|---|
-| Paper comparison | luban_start_main.sh |
+| Main experiment | luban_start_main.sh |
 | Sensitivity analysis | luban_start_sensitivity.sh |
 | Agent ablation | luban_start_ablation.sh |
 
