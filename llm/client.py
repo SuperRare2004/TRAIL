@@ -8,9 +8,6 @@ import re
 from typing import Optional
 
 
-# ============================================================
-
-# ============================================================
 
 def create_client(llm_config: dict) -> "LocalLLMClient":
     """Implementation details are documented by the public API and repository guide."""
@@ -72,9 +69,6 @@ def _extract_json_from_text(text: str) -> dict | list:
     raise json.JSONDecodeError("No JSON object or array found", text, 0)
 
 
-# ============================================================
-
-# ============================================================
 
 class LocalLLMClient:
     """Implementation details are documented by the public API and repository guide."""

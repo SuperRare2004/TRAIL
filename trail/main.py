@@ -41,10 +41,6 @@ from llm import LocalLLMClient, FeatureSkill, FeatureProposal, recompute_prior_f
 from utils.feature_selection import _vif_filter
 
 
-# ============================================================
-
-# ============================================================
-
 @dataclass
 class IterationLog:
     """Implementation details are documented by the public API and repository guide."""
@@ -71,10 +67,6 @@ class OuterLoopLog:
     prune_reasons:            dict
 
 
-# ============================================================
-
-# ============================================================
-
 def _cw_to_pos_w(cw) -> int | str:
     """Implementation details are documented by the public API and repository guide."""
     if cw is None:
@@ -92,10 +84,6 @@ def _pos_w_to_cw(pos_w):
         return None
     return {0: 1, 1: int(pos_w)}
 
-
-# ============================================================
-
-# ============================================================
 
 def _load_split_and_scale(cfg: dict, data_dir: str, device: str, cache_path: str | None = None):
     """Implementation details are documented by the public API and repository guide."""
@@ -124,10 +112,6 @@ def _load_split_and_scale(cfg: dict, data_dir: str, device: str, cache_path: str
     )
     return split, X_train_s, X_val_s, X_test_s, base_scaler
 
-
-# ============================================================
-
-# ============================================================
 
 def _save_iter_state(
     path: str,
@@ -258,10 +242,6 @@ def _resolve_base_redundancy(
         print(f"{log_prefix}[Joint screening] Removed {len(base_dropped)} F_base features: {base_dropped}")
     return base_kept, surviving_llm
 
-
-# ============================================================
-
-# ============================================================
 
 def _compute_feature_stats(
     model,
@@ -529,9 +509,6 @@ def _format_outer_round_start_hint(
     return "\n".join(lines)
 
 
-# ============================================================
-
-# ============================================================
 
 def _save_model_pkl(model, path: str) -> None:
     """Implementation details are documented by the public API and repository guide."""
@@ -872,9 +849,6 @@ def _best_metric_log_key(best_metric_key: str) -> str:
     return "val_auc_before_pruning"
 
 
-# ============================================================
-
-# ============================================================
 
 def run_init(args: argparse.Namespace) -> None:
     """Implementation details are documented by the public API and repository guide."""
@@ -1051,9 +1025,6 @@ def run_init(args: argparse.Namespace) -> None:
     print(f"  Next: run llm_propose_round.py --round 1 --state-dir {state_dir} with srui310_qwen")
 
 
-# ============================================================
-
-# ============================================================
 
 def run_ml_round(args: argparse.Namespace) -> None:
     """Implementation details are documented by the public API and repository guide."""
@@ -1371,9 +1342,6 @@ def run_ml_round(args: argparse.Namespace) -> None:
         print(f"  Next: run llm_propose_round.py --round {round_num + 1} with srui310_qwen")
 
 
-# ============================================================
-
-# ============================================================
 
 def run_final(args: argparse.Namespace) -> None:
     """Implementation details are documented by the public API and repository guide."""
@@ -1819,9 +1787,6 @@ def run_final(args: argparse.Namespace) -> None:
     print(f"{'=' * 60}")
 
 
-# ============================================================
-
-# ============================================================
 
 def run_outer_eval(args: argparse.Namespace) -> None:
     """Implementation details are documented by the public API and repository guide."""
@@ -2060,9 +2025,6 @@ def run_outer_eval(args: argparse.Namespace) -> None:
         print("[Phase outer_eval] No cumulative features; skipping interim-model training.")
 
 
-# ============================================================
-
-# ============================================================
 
 def run_llm_prune(args: argparse.Namespace) -> None:
     """Implementation details are documented by the public API and repository guide."""
@@ -2185,9 +2147,6 @@ def run_llm_prune(args: argparse.Namespace) -> None:
     print(f"  Next: reset STOP and enter the inner loop for outer round {outer_round + 1}")
 
 
-# ============================================================
-
-# ============================================================
 
 def run_analyst(args: argparse.Namespace) -> None:
     """Implementation details are documented by the public API and repository guide."""
@@ -2225,9 +2184,6 @@ def run_analyst(args: argparse.Namespace) -> None:
     print("\n[Phase analyst] Completed")
 
 
-# ============================================================
-
-# ============================================================
 
 def run_full(args: argparse.Namespace) -> None:
     with open(args.config, "r", encoding="utf-8") as f:
@@ -3072,9 +3028,6 @@ def run_full(args: argparse.Namespace) -> None:
     print(f"{'=' * 60}")
 
 
-# ============================================================
-
-# ============================================================
 
 def _build_aug(
     X_base: pd.DataFrame,
@@ -3091,9 +3044,6 @@ def _build_aug(
     )
 
 
-# ============================================================
-
-# ============================================================
 
 def _compact_eval_results(results: dict) -> dict:
     """Keep model-info evaluation fields compact while preserving comparison details."""
@@ -3122,9 +3072,6 @@ def _compact_eval_results(results: dict) -> dict:
     return info
 
 
-# ============================================================
-
-# ============================================================
 
 def _save_analyst_input(
     state_dir: str,

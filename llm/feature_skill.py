@@ -13,9 +13,6 @@ from sklearn.linear_model import LinearRegression
 from .client import LocalLLMClient
 
 
-# ============================================================
-
-# ============================================================
 
 def recompute_prior_features(
     df_raw: pd.DataFrame,
@@ -72,9 +69,6 @@ def recompute_prior_features(
     return result
 
 
-# ============================================================
-
-# ============================================================
 
 @dataclass
 class FeatureProposal:
@@ -91,9 +85,6 @@ class FeatureProposal:
     reject_reason: str = ""
 
 
-# ============================================================
-
-# ============================================================
 
 class FeatureSkill:
     """Implementation details are documented by the public API and repository guide."""

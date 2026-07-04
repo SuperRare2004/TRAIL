@@ -38,9 +38,6 @@ from utils import (
 from llm import LocalLLMClient, KnowledgeBase
 
 
-# ============================================================
-
-# ============================================================
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Direct LLM baseline")
@@ -121,9 +118,6 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-# ============================================================
-
-# ============================================================
 
 def _format_sample(
     row: pd.Series,
@@ -145,9 +139,6 @@ def _format_sample(
     return "\n".join(lines)
 
 
-# ============================================================
-
-# ============================================================
 
 def select_prompt_features(
     X_train: pd.DataFrame,
@@ -183,9 +174,6 @@ def select_prompt_features(
     return selected
 
 
-# ============================================================
-
-# ============================================================
 
 def build_few_shot_examples(
     X_train_raw: pd.DataFrame,
@@ -240,9 +228,6 @@ def _format_few_shot_context(
     return "\n".join(lines)
 
 
-# ============================================================
-
-# ============================================================
 
 def _parse_prob_from_reply(reply: str) -> tuple[float | None, str]:
     """Implementation details are documented by the public API and repository guide."""
@@ -362,9 +347,6 @@ def predict_one(
     return {"probability": prob, "reason": reason}
 
 
-# ============================================================
-
-# ============================================================
 
 def evaluate_split(
     client: LocalLLMClient,
@@ -481,9 +463,6 @@ def evaluate_split(
     }
 
 
-# ============================================================
-
-# ============================================================
 
 def main() -> None:
     args = parse_args()

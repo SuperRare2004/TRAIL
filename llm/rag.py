@@ -12,9 +12,6 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 
-# ============================================================
-
-# ============================================================
 
 class EmbeddingRetriever:
     """Implementation details are documented by the public API and repository guide."""
@@ -93,9 +90,6 @@ class EmbeddingRetriever:
         return [int(i) + row_start for i in order]
 
 
-# ============================================================
-
-# ============================================================
 
 @dataclass
 class _BucketSpec:
@@ -124,9 +118,6 @@ class _CatSpec:
     cyc_bins:     Optional[list]          = None
 
 
-# ============================================================
-
-# ============================================================
 
 class KnowledgeBase:
     """Implementation details are documented by the public API and repository guide."""
