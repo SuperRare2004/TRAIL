@@ -1,17 +1,6 @@
 """Implementation details are documented by the public API and repository guide."""
 
 
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 import json
@@ -46,14 +35,6 @@ def init_lr_model(
 ) -> tuple:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
     if device == "gpu":
         try:
             from cuml.linear_model import LogisticRegression as CuLR  # noqa: PLC0415
@@ -63,10 +44,10 @@ def init_lr_model(
                 class_weight=class_weight,
                 max_iter=max_iter,
             )
-            print("  训练设备：GPU（RAPIDS cuML）")
+            print("  Training device: GPU (RAPIDS cuML)")
             return model, "gpu"
         except ImportError:
-            print("  [警告] 未检测到 RAPIDS cuML，自动回退到 CPU 模式（sklearn）")
+            print("  [Warning] RAPIDS cuML not detected; falling back to CPU (sklearn)")
 
     from sklearn.linear_model import LogisticRegression  # noqa: PLC0415
     model = LogisticRegression(
@@ -76,7 +57,7 @@ def init_lr_model(
         random_state=random_state,
         C=C,
     )
-    print("  训练设备：CPU（sklearn）")
+    print("  Training device: CPU (sklearn)")
     return model, "cpu"
 
 
@@ -110,8 +91,8 @@ def _score_at_threshold(
     if metric == "f1_macro":
         return float(f1_score(y_true, y_pred, average="macro", zero_division=0))
     raise ValueError(
-        f"未知 threshold_metric: {metric!r}。"
-        f"可选：{list(THRESHOLD_METRICS)}"
+        f"Unknown threshold_metric: {metric!r}. "
+        f"Options: {list(THRESHOLD_METRICS)}"
     )
 
 
@@ -123,26 +104,6 @@ def find_best_threshold(
     n_steps: int = 199,
 ) -> float:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     if candidates is not None:
         thresholds = [float(t) for t in candidates]
@@ -159,13 +120,6 @@ def find_best_threshold(
 
 def parse_class_weight(pos_weight) -> None | str | dict:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
-
-
 
     if pos_weight in (None, "null", "none", "None"):
         return None
@@ -197,28 +151,6 @@ def search_best_hparams(
 ) -> tuple:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     try:
         from tqdm import tqdm as _tqdm  # noqa: PLC0415
         _has_tqdm = True
@@ -226,7 +158,7 @@ def search_best_hparams(
         _has_tqdm = False
 
     if hparam_metric not in ("pr_auc", "roc_auc"):
-        raise ValueError(f"hparam_metric 须为 'pr_auc' 或 'roc_auc'，got {hparam_metric!r}")
+        raise ValueError(f"hparam_metric must be 'pr_auc' or 'roc_auc'; got {hparam_metric!r}")
 
     X_tr  = X_train[feature_cols]
     y_tr  = np.asarray(y_train).ravel()
@@ -238,13 +170,13 @@ def search_best_hparams(
     best_C = C_grid[0] if C_grid else 1.0
 
     total = len(pos_weight_grid) * len(C_grid)
-    print(f"\n[超参搜索] {total} 组候选（pos_weight × C），验证集评分指标：{hparam_metric}")
+    print(f"\n[Hyperparameter search] {total} candidates (pos_weight x C); validation metric: {hparam_metric}")
     print(f"  {'pos_weight':<14}{'C':<10}{'val_' + hparam_metric}")
     print(f"  {'-'*40}")
 
     grid_iter = _iterproduct(pos_weight_grid, C_grid)
     if _has_tqdm:
-        grid_iter = _tqdm(list(grid_iter), total=total, desc="  超参搜索", ncols=72, leave=False)
+        grid_iter = _tqdm(list(grid_iter), total=total, desc="  Hyperparameter search", ncols=72, leave=False)
 
     for pos_w, C_val in grid_iter:
         if pos_w == "balanced":
@@ -283,7 +215,7 @@ def search_best_hparams(
         else ("None" if best_cw is None
               else f"{{0:1, 1:{best_cw[1]}}}")
     )
-    print(f"\n  → 最优：class_weight={cw_label}，C={best_C}，val_{hparam_metric}={best_score:.4f}")
+    print(f"\n  Best: class_weight={cw_label}, C={best_C}, val_{hparam_metric}={best_score:.4f}")
     return best_cw, best_C, best_score
 
 
@@ -300,29 +232,6 @@ def evaluate_lr(
     threshold: float = 0.5,
 ) -> dict:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     X_feat = X_s[feature_cols] if isinstance(X_s, pd.DataFrame) else X_s
     y_prob = np.asarray(model.predict_proba(X_feat))[:, 1]
@@ -387,26 +296,26 @@ def print_lr_report(results: dict, experiment_name: str = "") -> None:
     print(f"\n{'=' * 60}")
     print(title)
     print(f"{'=' * 60}")
-    print(f"\n分类报告（阈值 = {thr:.3f}）：")
+    print(f"\nClassification report (threshold = {thr:.3f}):")
     print(results["classification_report"])
-    print(f"ROC-AUC            : {results['auc']:.4f}  （排序能力，阈值无关）")
-    print(f"PR-AUC / Avg Prec  : {results['pr_auc']:.4f}  （正类稀少时更敏感）")
-    print(f"正类 Precision     : {results['pos_precision']:.4f}")
-    print(f"正类 Recall        : {results['pos_recall']:.4f}")
-    print(f"正类 F1            : {results['pos_f1']:.4f}")
+    print(f"ROC-AUC            : {results['auc']:.4f}  (ranking; threshold-independent)")
+    print(f"PR-AUC / Avg Prec  : {results['pr_auc']:.4f}  (sensitive to rare positives)")
+    print(f"Positive precision : {results['pos_precision']:.4f}")
+    print(f"Positive recall    : {results['pos_recall']:.4f}")
+    print(f"Positive F1        : {results['pos_f1']:.4f}")
     print(f"Accuracy           : {results['accuracy']:.4f}")
     print(f"F1 (macro)         : {results['f1_macro']:.4f}")
-    print(f"决策阈值           : {thr:.4f}")
+    print(f"Decision threshold : {thr:.4f}")
 
     cm = results["confusion_matrix"]
-    print(f"\n混淆矩阵：")
-    print(f"               预测负类(0)   预测正类(1)")
-    print(f"实际负类(0)      {cm[0][0]:>8,}   {cm[0][1]:>6,}")
-    print(f"实际正类(1)        {cm[1][0]:>8,}   {cm[1][1]:>6,}")
+    print("\nConfusion matrix:")
+    print("                   Predicted 0   Predicted 1")
+    print(f"Actual 0          {cm[0][0]:>8,}   {cm[0][1]:>6,}")
+    print(f"Actual 1          {cm[1][0]:>8,}   {cm[1][1]:>6,}")
 
     coef_df = results.get("coef_df")
     if coef_df is not None:
-        print(f"\n特征系数（正值→更可能为正类，共 {len(coef_df)} 个特征）：")
+        print(f"\nFeature coefficients (positive values favor class 1; {len(coef_df)} features):")
         print(coef_df.to_string(index=False))
 
 
@@ -420,10 +329,6 @@ def save_results_json(
     extra_metadata: dict | None = None,
 ) -> None:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
 
     def _convert(obj):
         if isinstance(obj, np.integer):
@@ -454,7 +359,7 @@ def save_results_json(
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(serializable, f, ensure_ascii=False, indent=2, default=_convert)
 
-    print(f"  结果已保存：{output_path}")
+    print(f"  Results saved: {output_path}")
 
 
 def save_sample_cases(
@@ -467,10 +372,6 @@ def save_sample_cases(
 ) -> None:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
     import pandas as pd
     if not sample_indices:
         return
@@ -481,7 +382,7 @@ def save_sample_cases(
     rows = []
     for idx in sample_indices:
         if idx not in X_raw.index:
-            print(f"[sample_cases] 警告：索引 {idx} 不在测试集中（共 {len(X_raw)} 条），跳过")
+            print(f"[sample_cases] Warning: index {idx} is outside the test set ({len(X_raw)} samples); skipping")
             continue
         row = X_raw.loc[idx].to_dict()
         row["sample_idx"]  = idx
@@ -497,4 +398,4 @@ def save_sample_cases(
 
     cols = ["sample_idx"] + [c for c in df.columns if c != "sample_idx"]
     df[cols].to_csv(os.path.join(output_dir, "sample_cases.csv"), index=False)
-    print(f"[sample_cases] 已保存 {len(df)} 条样本至：{os.path.join(output_dir, 'sample_cases.csv')}")
+    print(f"[sample_cases] Saved {len(df)} samples to: {os.path.join(output_dir, 'sample_cases.csv')}")

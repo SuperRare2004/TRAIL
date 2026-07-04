@@ -1,25 +1,6 @@
 """Implementation details are documented by the public API and repository guide."""
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 import re
@@ -43,13 +24,6 @@ def recompute_prior_features(
 ) -> dict[str, pd.Series]:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
     import math as _math
     _safe_builtins = {
         "abs": abs, "round": round, "min": min, "max": max,
@@ -65,7 +39,6 @@ def recompute_prior_features(
         _extra["scipy_special"] = _sc_special
     except ImportError:
         pass
-
 
     ordered = sorted(
         [(col, proposal_registry[col]) for col in cumulative_cols if col in proposal_registry],
@@ -94,7 +67,7 @@ def recompute_prior_features(
             namespace["df"][col] = val
             namespace[col] = val
         except Exception as e:
-            print(f"  [prior_features] 重算特征 {col} 失败，跳过：{e}")
+            print(f"  [prior_features] Failed to recompute feature {col}; skipping: {e}")
 
     return result
 
@@ -106,19 +79,6 @@ def recompute_prior_features(
 @dataclass
 class FeatureProposal:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     name: str
     expression: str
@@ -137,22 +97,6 @@ class FeatureProposal:
 
 class FeatureSkill:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     def __init__(
         self,
@@ -186,22 +130,9 @@ class FeatureSkill:
     ) -> list[FeatureProposal]:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
         _lbl          = labels or {}
         domain_ctx    = _lbl.get("domain_context", "数据科学")
         pos_lbl       = _lbl.get("positive",       "正类")
-
 
         field_text = "\n".join(
             f"  - {col}：{field_descriptions.get(col, col)}"
@@ -254,7 +185,6 @@ class FeatureSkill:
         raw = self.client.chat_json(prompt, enable_thinking=self.enable_thinking)
         proposals: list[FeatureProposal] = []
 
-
         items = raw if isinstance(raw, list) else []
         for item in items:
             if not isinstance(item, dict):
@@ -274,11 +204,11 @@ class FeatureSkill:
                 round_num=round_num,
             ))
 
-        print(f"  [LLM 提案] 第 {round_num} 轮，收到 {len(proposals)} 个特征提案")
+        print(f"  [LLM proposals] Round {round_num}: received {len(proposals)} feature proposals")
 
         if not proposals:
             raw_preview = str(raw)[:400]
-            print(f"  [LLM 提案] 警告：解析结果为空，原始 JSON（前 400 字）：{raw_preview}")
+            print(f"  [LLM proposals] Warning: parsed result is empty; raw JSON (first 400 characters): {raw_preview}")
         self._all_proposals.extend(proposals)
         return proposals
 
@@ -295,25 +225,6 @@ class FeatureSkill:
     ) -> dict[str, pd.Series]:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
         _safe_builtins = {
             "abs": abs, "round": round, "min": min, "max": max,
             "int": int, "float": float, "bool": bool, "str": str,
@@ -322,7 +233,6 @@ class FeatureSkill:
             "isinstance": isinstance, "hasattr": hasattr,
         }
         namespace: dict = {"df": df_raw.copy(), "np": np, "pd": pd, "__builtins__": _safe_builtins}
-
 
         import math as _math
         namespace["math"] = _math
@@ -334,16 +244,11 @@ class FeatureSkill:
         except ImportError:
             pass
 
-
-
-
         if prior_features and allow_recursive_features:
             for name, series in prior_features.items():
                 s = series.reset_index(drop=True)
                 namespace["df"][name] = s
                 namespace[name] = s
-
-
 
         _forbidden_names: set[str] = set()
         if not allow_recursive_features:
@@ -379,7 +284,6 @@ class FeatureSkill:
                 result[p.name] = val
                 p.executable = True
 
-
                 if allow_recursive_features:
                     namespace["df"][p.name] = val.reset_index(drop=True)
                     namespace[p.name] = val.reset_index(drop=True)
@@ -387,9 +291,8 @@ class FeatureSkill:
                 p.executable = False
                 p.exec_error = str(e)
 
-
         executable_cnt = sum(1 for p in proposals if p.executable)
-        print(f"  [执行] {executable_cnt}/{len(proposals)} 个表达式执行成功")
+        print(f"  [Execution] {executable_cnt}/{len(proposals)} expressions executed successfully")
         return result
 
     # ----------------------------------------------------------
@@ -405,25 +308,6 @@ class FeatureSkill:
     ) -> list[str]:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
         y_arr = y_train.astype(np.float64).values
         candidates: list[tuple[str, float]] = []  # (name, corr)
 
@@ -434,7 +318,6 @@ class FeatureSkill:
                 continue
 
             feat = new_feats_train_scaled[p.name].values
-
 
             if feat.std() < 1e-8:
                 p.train_corr = 0.0
@@ -450,7 +333,6 @@ class FeatureSkill:
                 p.reject_reason = "low_corr"
                 continue
 
-
             redundant = False
             for base_col in X_train_s.columns:
                 base_feat = X_train_s[base_col].values
@@ -465,7 +347,6 @@ class FeatureSkill:
 
             candidates.append((p.name, p.train_corr))
 
-
         candidates.sort(key=lambda x: x[1], reverse=True)
         accepted_set = {name for name, _ in candidates[: self.top_k]}
 
@@ -478,9 +359,8 @@ class FeatureSkill:
                 p.accepted = False
                 p.reject_reason = "topk_exceeded"
 
-
         total_exec = sum(1 for p in proposals if p.executable)
-        print(f"  [筛选] {total_exec} 个可执行 → {len(accepted_names)} 个通过训练集筛选")
+        print(f"  [Screening] {total_exec} executable -> {len(accepted_names)} passed training-set screening")
         for name, corr in candidates[: self.top_k]:
             print(f"    ✓ {name}（train |r|={corr:.4f}）")
         rejected = [(p.name, p.reject_reason) for p in proposals if not p.accepted and p.executable]
@@ -505,23 +385,6 @@ class FeatureSkill:
     ) -> float:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
         import numpy as _np  # noqa: PLC0415
         from sklearn.base import clone  # noqa: PLC0415
         from sklearn.metrics import average_precision_score, roc_auc_score  # noqa: PLC0415
@@ -536,7 +399,7 @@ class FeatureSkill:
         else:
             score = float(roc_auc_score(y_vl, y_prob))
 
-        print(f"  [验证集] {metric} = {score:.4f}", flush=True)
+        print(f"  [Validation] {metric} = {score:.4f}", flush=True)
         return score
 
     # ----------------------------------------------------------
@@ -551,9 +414,6 @@ class FeatureSkill:
         val_auc_gain: float,
     ) -> str:
         """Implementation details are documented by the public API and repository guide."""
-
-
-
 
         lines = [
             f"[Round {round_num} Feature Engineering Feedback]",
@@ -594,8 +454,6 @@ class FeatureSkill:
 
     def get_accepted_summary(self) -> str:
         """Implementation details are documented by the public API and repository guide."""
-
-
 
         accepted = [p for p in self._all_proposals if p.accepted]
         if not accepted:

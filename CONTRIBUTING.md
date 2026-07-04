@@ -7,12 +7,9 @@ result and should include an explanation of their expected effect.
 Run the following checks before submitting a change:
 
 ~~~bash
-bash -n luban_start_main_LPMC.sh
-bash -n luban_start_main_swissmetro.sh
-bash -n luban_start_sensitivity_LPMC.sh
-bash -n luban_start_sensitivity_swissmetro.sh
-bash -n luban_start_ablation_LPMC.sh
-bash -n luban_start_ablation_swissmetro.sh
+bash -n luban_start_main.sh
+bash -n luban_start_sensitivity.sh
+bash -n luban_start_ablation.sh
 python -m py_compile trail/main.py trail/llm_propose_round.py direct_llm/main.py
 ~~~
 

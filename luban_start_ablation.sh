@@ -1,9 +1,10 @@
 #!/bin/bash
-# Feature Exploration Agent and Semantic Pruning Agent ablation for Swissmetro.
+# Feature Exploration Agent and Semantic Pruning Agent ablation.
 
-DATA_DIR="${TRAIL_DATA_DIR:-/home/ctj/srui/driver_behavior/data/swissmetro}"
-
-BASE_OUTPUT_DIR="${TRAIL_OUTPUT_DIR:-/home/ctj/srui/driver_behavior/results/swissmetro}"
+# Replace the placeholder paths below or set the corresponding environment variables.
+DATASET_NAME="${TRAIL_DATASET_NAME:-your_dataset}"
+DATA_DIR="${TRAIL_DATA_DIR:-/path/to/your/dataset}"
+BASE_OUTPUT_DIR="${TRAIL_OUTPUT_DIR:-/path/to/your/output}"
 BASE_OUTPUT_DIR="${BASE_OUTPUT_DIR%/}/ablation"
 
 VAL_RATIO=0.20
@@ -36,8 +37,9 @@ ALLOW_RECURSIVE_FEATURES=false
 
 MAX_PARALLEL=1
 
-PYTHON_ML="${TRAIL_PYTHON_ML:-/home/ctj/miniconda3/envs/srui310/bin/python}"
-PYTHON_LLM="${TRAIL_PYTHON_LLM:-/home/ctj/miniconda3/envs/srui310_qwen/bin/python}"
+# Replace these placeholders with the Python executables from your ML and LLM environments.
+PYTHON_ML="${TRAIL_PYTHON_ML:-/path/to/your/ml/python}"
+PYTHON_LLM="${TRAIL_PYTHON_LLM:-/path/to/your/llm/python}"
 
 THRESHOLD_SEARCH=false
 THRESHOLD_FIXED=0.5
@@ -72,6 +74,15 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR" || exit 1
 
+for required_path in "$DATA_DIR" "$BASE_OUTPUT_DIR" "$PYTHON_ML" "$PYTHON_LLM"; do
+    case "$required_path" in
+        /path/to/your/*)
+            echo "[ERROR] Replace the placeholder paths at the top of $(basename "$0") or set the TRAIL_* environment variables." >&2
+            exit 1
+            ;;
+    esac
+done
+
 if [ -z "${ABLATION_TS:-}" ]; then
     ABLATION_TS="$(date '+%Y%m%d_%H%M%S')_ablation"
 fi
@@ -80,21 +91,21 @@ export ABLATION_TS
 if [ "$#" -gt 1 ]; then
     for seed in "$@"; do
         if ! [[ "$seed" =~ ^[0-9]+$ ]]; then
-            echo "[ERROR] 随机种子必须是非负整数，收到: $seed" >&2
+            echo "[ERROR] Random seed must be a non-negative integer. Received: $seed" >&2
             exit 1
         fi
     done
     for seed in "$@"; do
         echo "=============================="
-        echo "[INFO] 串行启动 swissmetro ablation：SPLIT_RANDOM_STATE=$seed"
+        echo "[INFO] Starting $DATASET_NAME ablation study serially: SPLIT_RANDOM_STATE=$seed"
         echo "=============================="
-        bash "$SCRIPT_DIR/$(basename "$0")" "$seed" || echo "[WARN] seed=$seed 的 ablation 失败（exit=$?），继续下一个 seed。"
+        bash "$SCRIPT_DIR/$(basename "$0")" "$seed" || echo "[WARN] seed=$seed ablation study failed (exit=$?); continuing with the next seed."
     done
     exit 0
 fi
 
 if ! [[ "$SPLIT_RANDOM_STATE" =~ ^[0-9]+$ ]]; then
-    echo "[ERROR] 随机种子必须是非负整数，收到: $SPLIT_RANDOM_STATE" >&2
+    echo "[ERROR] Random seed must be a non-negative integer. Received: $SPLIT_RANDOM_STATE" >&2
     exit 1
 fi
 
@@ -130,10 +141,10 @@ _reap_finished() {
             _JOB_PIDS=("${_JOB_PIDS[@]}")
             _JOB_TAGS=("${_JOB_TAGS[@]}")
             if [ "$rc" -ne 0 ]; then
-                log_error "子任务失败（exit=$rc）：$tag"
+                log_error "Job failed (exit=$rc): $tag"
                 _JOB_FAILED=1
             else
-                log_success "子任务完成：$tag"
+                log_success "Job completed: $tag"
             fi
             return 0
         fi
@@ -146,19 +157,19 @@ submit_job() {
     while [ "${#_JOB_PIDS[@]}" -ge "$MAX_PARALLEL" ]; do
         _reap_finished || sleep 1
     done
-    log_info "启动子任务（运行中 ${#_JOB_PIDS[@]}/$MAX_PARALLEL）：$tag"
+    log_info "Starting job (running ${#_JOB_PIDS[@]}/$MAX_PARALLEL): $tag"
     "$@" &
     _JOB_PIDS+=($!)
     _JOB_TAGS+=("$tag")
 }
 
 wait_all_jobs() {
-    log_info "等待所有子任务结束..."
+    log_info "Waiting for all jobs to finish..."
     while [ "${#_JOB_PIDS[@]}" -gt 0 ]; do
         _reap_finished || sleep 1
     done
     if [ "$_JOB_FAILED" -ne 0 ]; then
-        log_error "部分子任务失败，ablation 已继续完成其余任务。"
+        log_error "Some jobs failed; the remaining ablation-study jobs were allowed to finish."
     fi
 }
 
@@ -210,7 +221,7 @@ _save_checkpoint() {
         --test-ratio                "$TEST_RATIO" \
         --random-state              "$SPLIT_RANDOM_STATE" \
         --analyst-enable-thinking   "$ANALYST_ENABLE_THINKING" || \
-        echo "[警告] phase analyst 失败（exit=$?），不影响后续 ablation。"
+        echo "[WARN] Analyst phase failed (exit=$?); the ablation study will continue."
 }
 
 run_trail_path() {
@@ -257,18 +268,18 @@ run_trail_path() {
 
         if _in_list 0 "${OUTER_LOOP_LIST[@]}"; then
             echo "=============================="
-            echo "=== 快照：outer_loop=0（纯基线）==="
+            echo "=== Snapshot: outer_loop=0 (baseline only) ==="
             echo "=============================="
             _save_checkpoint \
                 "$base_dir/outer_loop=0" \
                 "$state_dir" "$total_n" "$sample_indices"
         else
-            echo "=== outer_loop=0 不在 OUTER_LOOP_LIST 中，跳过基线快照与分析者 ==="
+            echo "=== outer_loop=0 is not in OUTER_LOOP_LIST; skipping the baseline snapshot and Analyst Agent ==="
         fi
 
         for outer in $(seq 1 "$MAX_OUTER"); do
             echo "=============================="
-            echo "=== 外层第 $outer/$MAX_OUTER 轮（inner_n=$inner_n）==="
+            echo "=== Outer round $outer/$MAX_OUTER (inner_n=$inner_n) ==="
             echo "=============================="
 
             rm -f "$state_dir/STOP"
@@ -285,7 +296,7 @@ run_trail_path() {
                         --proposal-enable-thinking  "$PROPOSAL_ENABLE_THINKING"
                 else
 
-                    echo "--- [outer=$outer, inner=$inner] Proposal Agent 已关闭，写入空提案 ---"
+                    echo "--- [outer=$outer, inner=$inner] Proposal Agent is disabled; writing an empty proposal list ---"
                     echo "[]" > "$state_dir/proposals_round_${inner}.json"
                 fi
 
@@ -316,7 +327,7 @@ run_trail_path() {
                     --feature-base-redundancy-policy "$FEATURE_BASE_REDUNDANCY_POLICY"
 
                 if [ -f "$state_dir/STOP" ]; then
-                    echo "=== [outer=$outer] 内层提前停止：$(cat "$state_dir/STOP") ==="
+                    echo "=== [outer=$outer] Inner loop stopped early: $(cat "$state_dir/STOP") ==="
                     break
                 fi
             done
@@ -344,13 +355,13 @@ run_trail_path() {
                 --feature-l1-c "$FEATURE_L1_C"
 
             if _in_list "$outer" "${OUTER_LOOP_LIST[@]}"; then
-                echo "=== 快照：outer_loop=$outer（inner_n=$inner_n）==="
+                echo "=== Snapshot: outer_loop=$outer (inner_n=$inner_n) ==="
                 echo "=== Snapshot: outer_loop=$outer (inner_n=$inner_n) ==="
                 _save_checkpoint \
                     "$base_dir/outer_loop=${outer}" \
                     "$state_dir" "$total_n" "$sample_indices"
             else
-                echo "=== outer_loop=$outer 不在 OUTER_LOOP_LIST 中，跳过快照与分析者（仍参与计算）==="
+                echo "=== outer_loop=$outer is not in OUTER_LOOP_LIST; skipping its snapshot and Analyst Agent while retaining its computation ==="
             fi
 
             if [ "$outer" -lt "$MAX_OUTER" ]; then
@@ -363,10 +374,10 @@ run_trail_path() {
                         --outer-round "$outer" \
                         --state-dir   "$state_dir"
                 else
-                    echo "=== [outer=$outer] Pruning Agent 已关闭，跳过 LLM 剪枝 ==="
+                    echo "=== [outer=$outer] Pruning Agent is disabled; skipping LLM pruning ==="
                 fi
             else
-                echo "=== 外层第 $outer 轮（最后一轮），跳过 LLM 剪枝 ==="
+                echo "=== Outer round $outer is the final round; skipping LLM pruning ==="
             fi
         done
 
@@ -375,26 +386,26 @@ run_trail_path() {
 }
 
 if [ ! -f "$CONFIG_TRAIL" ]; then
-    echo "[ERROR] 配置文件不存在: $CONFIG_TRAIL" >&2; exit 1
+    echo "[ERROR] Configuration file not found: $CONFIG_TRAIL" >&2; exit 1
 fi
 
 for meta_file in columns.json description.json rag.json; do
     if [ ! -f "$DATA_DIR/$meta_file" ]; then
-        echo "[ERROR] 数据元数据文件不存在: $DATA_DIR/$meta_file" >&2
+        echo "[ERROR] Dataset metadata file not found: $DATA_DIR/$meta_file" >&2
         exit 1
     fi
 done
 
 log_info "=============================="
-log_info "Ablation Study 启动（全因子 2×2 = 4 组）"
-log_info "  数据集:       swissmetro"
-log_info "  输出根目录:   $BASE_OUTPUT_DIR/$ABLATION_TS"
-log_info "  划分随机种子: $SPLIT_RANDOM_STATE"
-log_info "  固定设置:     total_n=${TOTAL_N_LIST[*]}  inner_loop=${INNER_LOOP_LIST[*]}  outer_loop=${OUTER_LOOP_LIST[*]}（max_outer=$MAX_OUTER）"
-log_info "  best模型:     metric=$BEST_MODEL_METRIC"
-log_info "  特征筛选:     corr=$FEATURE_CORRELATION_THRESHOLD  mi=$FEATURE_MI_THRESHOLD  vif=$FEATURE_VIF_THRESHOLD  l1_C=$FEATURE_L1_C"
-log_info "  消融轴:       proposal ∈ {on, off} × pruning ∈ {on, off}（policy 固定 protect_base）"
-log_info "  仅运行 trail（direct_llm 与消融开关无关，不在本脚本范围内）"
+log_info "Starting ablation study (full factorial 2x2 = 4 settings)"
+log_info "  Dataset:       $DATASET_NAME"
+log_info "  Output root:   $BASE_OUTPUT_DIR/$ABLATION_TS"
+log_info "  Split random seed: $SPLIT_RANDOM_STATE"
+log_info "  Fixed settings:     total_n=${TOTAL_N_LIST[*]}  inner_loop=${INNER_LOOP_LIST[*]}  outer_loop=${OUTER_LOOP_LIST[*]}(max_outer=$MAX_OUTER)"
+log_info "  Best-model     metric=$BEST_MODEL_METRIC"
+log_info "  Feature selection:     corr=$FEATURE_CORRELATION_THRESHOLD  mi=$FEATURE_MI_THRESHOLD  vif=$FEATURE_VIF_THRESHOLD  l1_C=$FEATURE_L1_C"
+log_info "  Ablation axes: proposal in {on, off} x pruning in {on, off} (policy fixed to protect_base)"
+log_info "  Run TRAIL only (Direct LLM is independent of these agent switches)."
 log_info "=============================="
 
 _EXP_IDX=0
@@ -408,8 +419,8 @@ for exp in "${ABLATION_EXPERIMENTS[@]}"; do
     EXP_NAME="prop=${_prop_tag}__prune=${_prune_tag}"
 
     log_info "=============================="
-    log_info "▶ 实验 ${_EXP_IDX}/4：proposal=$PROPOSAL_AGENT_ENABLED  pruning=$PRUNING_AGENT_ENABLED  (policy=protect_base)"
-    log_info "  输出目录：$BASE_OUTPUT_DIR/$ABLATION_TS/seed${SPLIT_RANDOM_STATE}/$EXP_NAME"
+    log_info "Experiment ${_EXP_IDX}/4: proposal=$PROPOSAL_AGENT_ENABLED  pruning=$PRUNING_AGENT_ENABLED  (policy=protect_base)"
+    log_info "  Output directory: $BASE_OUTPUT_DIR/$ABLATION_TS/seed${SPLIT_RANDOM_STATE}/$EXP_NAME"
     log_info "=============================="
 
     for total_n in "${TOTAL_N_LIST[@]}"; do
@@ -424,11 +435,11 @@ wait_all_jobs
 
 log_info "=============================="
 if [ "$_JOB_FAILED" -ne 0 ]; then
-    log_error "Ablation 完成（部分子任务失败，详见上方 [ERROR] 行）。"
+    log_error "Ablation study completed with failed jobs; see the [ERROR] lines above."
 else
-    log_success "全部 4 组消融实验完成！"
+    log_success "All four ablation settings completed."
 fi
-log_info "  结果根目录：$BASE_OUTPUT_DIR/$ABLATION_TS"
-log_info "  主日志：    $MAIN_LOG"
-log_info "  各任务日志：$LOG_DIR/step*_*_seed${SPLIT_RANDOM_STATE}*.log"
+log_info "  Result root: $BASE_OUTPUT_DIR/$ABLATION_TS"
+log_info "  Main log:     $MAIN_LOG"
+log_info "  Job logs: $LOG_DIR/trail_*_seed${SPLIT_RANDOM_STATE}*.log"
 log_info "=============================="

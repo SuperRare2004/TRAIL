@@ -9,8 +9,8 @@ filters remove unsupported candidates, and a Semantic Pruning Agent refines
 the feature set using validation evidence. The final representation is fitted
 with logistic regression and evaluated on a held-out test set.
 
-This repository accompanies the manuscript **?Automating Transportation
-Behaviour Analysis with Iterative Large Language Model Agents.?**
+This repository accompanies the manuscript *Automating Transportation
+Behaviour Analysis with Iterative Large Language Model Agents*.
 
 ## Method
 
@@ -58,25 +58,29 @@ pruning decisions, model coefficients, and evaluation artifacts.
 |   |-- architecture.md
 |   |-- data.md
 |   `-- reproduction.md
-|-- luban_start_main_LPMC.sh
-|-- luban_start_main_swissmetro.sh
-|-- luban_start_sensitivity_LPMC.sh
-|-- luban_start_sensitivity_swissmetro.sh
-|-- luban_start_ablation_LPMC.sh
-`-- luban_start_ablation_swissmetro.sh
+|-- luban_start_main.sh          # paper comparison
+|-- luban_start_sensitivity.sh   # one-factor sensitivity analysis
+`-- luban_start_ablation.sh      # agent ablation
 ~~~
 
 ## Environments
 
-The Luban workflow uses separate Python environments for the ML and LLM
-processes.
+The Luban workflow uses separate Python 3.10 environments for the ML and LLM
+processes. Requirement files pin package versions but do not select a Python
+interpreter, so create the environments with Python 3.10 first.
 
 ~~~bash
 # ML environment
+python3.10 -m venv .venv-ml
+source .venv-ml/bin/activate
 python -m pip install -r requirements/requirements-ml.txt
+deactivate
 
 # LLM environment
+python3.10 -m venv .venv-llm
+source .venv-llm/bin/activate
 python -m pip install -r requirements/requirements-llm.txt
+deactivate
 ~~~
 
 The recorded server uses an NVIDIA A100-SXM4-80GB GPU, driver 575.57.08, and
@@ -99,70 +103,70 @@ directory must contain:
 
 ~~~text
 <dataset>/
-??? columns.json
-??? description.json
-??? rag.json
-??? one-or-more.csv
+|-- columns.json
+|-- description.json
+|-- rag.json
+`-- one-or-more.csv
 ~~~
 
 See [docs/data.md](docs/data.md) and data/example/ for the expected schema.
 
 ## Experiments
 
-Each dataset has dedicated launchers for the paper comparison, one-factor
-sensitivity analysis, and agent ablation.
+The three launchers accept either paper dataset through the same environment
+variables, so the experiment logic is identical across datasets.
 
-| Experiment | LPMC | Swissmetro |
-|---|---|---|
-| Paper comparison | luban_start_main_LPMC.sh | luban_start_main_swissmetro.sh |
-| Sensitivity analysis | luban_start_sensitivity_LPMC.sh | luban_start_sensitivity_swissmetro.sh |
-| Agent ablation | luban_start_ablation_LPMC.sh | luban_start_ablation_swissmetro.sh |
+| Experiment | Launcher |
+|---|---|
+| Paper comparison | luban_start_main.sh |
+| Sensitivity analysis | luban_start_sensitivity.sh |
+| Agent ablation | luban_start_ablation.sh |
 
 ### Paper comparison
 
-The main launchers use total_n=8000, two feature-exploration rounds, two
-evaluation/pruning rounds, and seeds 0, 1, 7, and 42. They evaluate the LR
+The main launcher uses total_n=8000, two feature-exploration rounds, two
+evaluation/pruning rounds, and seeds 0, 1, 7, and 42. It evaluates the LR
 baseline, TRAIL, and Direct LLM under the same split protocol.
 
 ~~~bash
-bash luban_start_main_LPMC.sh
-bash luban_start_main_swissmetro.sh
+bash luban_start_main.sh
 
 # Single-seed smoke run
-bash luban_start_main_LPMC.sh 42
+bash luban_start_main.sh 42
 ~~~
 
 ### Sensitivity analysis
 
-The sensitivity launchers evaluate:
+The sensitivity launcher evaluates:
 
 - total sample size in {4000, 6000, 8000, 10000};
 - feature-exploration rounds in {1, 2, 3, 4, 5};
 - evaluation/pruning snapshots from 0 through 5.
 
 ~~~bash
-bash luban_start_sensitivity_LPMC.sh 0 1 7 42
-bash luban_start_sensitivity_swissmetro.sh 0 1 7 42
+bash luban_start_sensitivity.sh 0 1 7 42
 ~~~
 
 ### Agent ablation
 
-The ablation launchers evaluate the four combinations of Feature Exploration
+The ablation launcher evaluates the four combinations of Feature Exploration
 Agent and Semantic Pruning Agent enabled or disabled.
 
 ~~~bash
-bash luban_start_ablation_LPMC.sh 0 1 7 42
-bash luban_start_ablation_swissmetro.sh 0 1 7 42
+bash luban_start_ablation.sh 0 1 7 42
 ~~~
 
-Machine-specific paths can be supplied without editing the launchers:
+Replace the placeholder paths at the top of each launcher or provide all
+machine-specific values as environment variables. Set `TRAIL_DATASET_NAME` to
+`LPMC` or `swissmetro` for readable log labels:
 
 ~~~bash
+export TRAIL_DATASET_NAME=LPMC
 export TRAIL_DATA_DIR=/path/to/LPMC
 export TRAIL_OUTPUT_DIR=/path/to/results/LPMC
 export TRAIL_PYTHON_ML=/path/to/ml-env/bin/python
 export TRAIL_PYTHON_LLM=/path/to/llm-env/bin/python
-bash luban_start_main_LPMC.sh 42
+bash luban_start_main.sh 42
 ~~~
 
 ## Outputs
@@ -171,13 +175,13 @@ A paper-comparison run writes:
 
 ~~~text
 <output>/<run>/
-??? trail/
-?   ??? total_n=8000/inner_loop=2/
-?       ??? _state/
-?       ??? outer_loop=0/
-?       ??? outer_loop=2/
-??? direct_llm/
-    ??? total_n=8000/
+|-- trail/
+|   `-- total_n=8000/inner_loop=2/
+|       |-- _state/
+|       |-- outer_loop=0/
+|       `-- outer_loop=2/
+`-- direct_llm/
+    `-- total_n=8000/
 ~~~
 
 The output includes JSON metrics, selected features, trained models, proposal

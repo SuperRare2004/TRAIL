@@ -1,106 +1,6 @@
 """Implementation details are documented by the public API and repository guide."""
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 import argparse
@@ -149,16 +49,6 @@ from utils.feature_selection import _vif_filter
 class IterationLog:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
     outer_round:          int
     round_num:            int
     proposed_count:       int
@@ -171,17 +61,6 @@ class IterationLog:
 @dataclass
 class OuterLoopLog:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
-
-
-
-
-
-
 
     outer_round:              int
     inner_rounds_done:        int
@@ -220,9 +99,6 @@ def _pos_w_to_cw(pos_w):
 
 def _load_split_and_scale(cfg: dict, data_dir: str, device: str, cache_path: str | None = None):
     """Implementation details are documented by the public API and repository guide."""
-
-
-
 
     split_cfg = cfg.get("split", {})
     split = load_and_split(
@@ -317,11 +193,6 @@ def _concat_unique_columns(parts: list[pd.DataFrame]) -> pd.DataFrame:
     return _drop_duplicate_columns(pd.concat(clean_parts, axis=1))
 
 
-
-
-
-
-
 _BASE_REDUNDANCY_POLICIES = ("joint_filter", "protect_base")
 
 
@@ -329,8 +200,8 @@ def _normalize_base_redundancy_policy(policy) -> str:
     """Implementation details are documented by the public API and repository guide."""
     p = str(policy or "joint_filter").strip().lower()
     if p not in _BASE_REDUNDANCY_POLICIES:
-        print(f"  [警告] 未知的 base_redundancy_policy='{policy}'，回退使用 'joint_filter'。"
-              f"（可选：{', '.join(_BASE_REDUNDANCY_POLICIES)}）")
+        print(f"  [Warning] Unknown base_redundancy_policy='{policy}'; falling back to 'joint_filter'."
+              f" (options: {', '.join(_BASE_REDUNDANCY_POLICIES)}）")
         return "joint_filter"
     return p
 
@@ -346,25 +217,6 @@ def _resolve_base_redundancy(
     log_prefix: str = "  ",
 ) -> tuple[list[str], list[str]]:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     f_base_set = set(F_base)
     filtered_set = set(filtered_cols)
@@ -382,7 +234,6 @@ def _resolve_base_redundancy(
         kept_llm = list(llm_present)
         if base_present and llm_present:
 
-
             X_chk = candidate_train_df[base_present + llm_present]
             kept_after_vif = set(
                 _vif_filter(X_chk, vif_threshold, protected=set(base_present))
@@ -390,23 +241,21 @@ def _resolve_base_redundancy(
             kept_llm = [c for c in llm_present if c in kept_after_vif]
             dropped_redundant = [c for c in llm_present if c not in kept_after_vif]
             if dropped_redundant:
-                print(f"{log_prefix}[保护基线] F_base 全保留；保护式 VIF（阈值 {vif_threshold}）"
-                      f"剔除 {len(dropped_redundant)} 个与基础特征多元共线的 LLM 衍生特征："
+                print(f"{log_prefix}[Protect baseline] Retained all F_base features; protected VIF (threshold {vif_threshold})"
+                      f"removed {len(dropped_redundant)} LLM-derived features collinear with base features: "
                       f"{dropped_redundant}")
-
 
         _kept_set = set(kept_llm) | set(llm_skipped)
         new_cumulative = [c for c in surviving_llm if c in _kept_set]
         return base_kept, _unique_preserve_order(new_cumulative)
 
-
     base_kept = [c for c in F_base if c in filtered_set]
     if not base_kept:
-        print(f"{log_prefix}[保护] 联合大筛剔除了全部 F_base 特征，回退保留完整 F_base。")
+        print(f"{log_prefix}[Protection] Joint screening removed all F_base features; restoring the full F_base.")
         base_kept = list(F_base)
     base_dropped = [c for c in F_base if c not in set(base_kept)]
     if base_dropped:
-        print(f"{log_prefix}[联合筛选] 大筛剔除 {len(base_dropped)} 个 F_base 基础特征：{base_dropped}")
+        print(f"{log_prefix}[Joint screening] Removed {len(base_dropped)} F_base features: {base_dropped}")
     return base_kept, surviving_llm
 
 
@@ -424,23 +273,6 @@ def _compute_feature_stats(
 ) -> list[dict]:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     from sklearn.feature_selection import mutual_info_classif
     from scipy.stats import spearmanr
 
@@ -451,7 +283,6 @@ def _compute_feature_stats(
         X_train[all_cols].values, y_arr, random_state=42, n_neighbors=5
     )
     mi_dict = dict(zip(all_cols, mi_scores))
-
 
     corr_matrix = X_train[all_cols].corr().abs()
     np.fill_diagonal(corr_matrix.values, 0.0)
@@ -465,7 +296,6 @@ def _compute_feature_stats(
             spearman_rho = float(spearmanr(feat, y_arr).statistic)
         else:
             pearson_r, spearman_rho = 0.0, 0.0
-
 
         corr_row = corr_matrix[col]
         max_corr_feat = str(corr_row.idxmax()) if len(corr_row) > 0 else ""
@@ -527,11 +357,6 @@ def _build_pruning_prompt(
     labels: dict | None = None,
 ) -> str:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
 
     f_base_set = set(F_base)
     new_feat_stats = [s for s in feature_stats if s["source"] != "F_base"]
@@ -632,14 +457,6 @@ def _ask_llm_prune(
 ) -> tuple[list[str], dict[str, str]]:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
     sys_msg = (
         "You are a professional machine learning feature engineering expert. "
         "Return JSON only, no other text."
@@ -647,18 +464,18 @@ def _ask_llm_prune(
     try:
         result = client.chat_json(prompt, system_message=sys_msg)
     except ValueError:
-        print("  [警告] LLM 剪枝 JSON 解析失败，降级为保留全部特征。")
+        print("  [Warning] Failed to parse LLM-pruning JSON; retaining all features.")
         return list(cumulative_cols), {}
 
     if not isinstance(result, dict):
-        print("  [警告] LLM 剪枝返回格式异常（非 dict），降级为保留全部特征。")
+        print("  [Warning] LLM pruning returned a non-dict value; retaining all features.")
         return list(cumulative_cols), {}
 
     keep = result.get("keep_features", [])
     prune_reasons = result.get("prune_reasons", {})
 
     if not isinstance(keep, list):
-        print("  [警告] keep_features 非列表，降级为保留全部特征。")
+        print("  [Warning] keep_features is not a list; retaining all features.")
         return list(cumulative_cols), {}
 
     cumulative_cols = _unique_preserve_order(cumulative_cols)
@@ -666,7 +483,6 @@ def _ask_llm_prune(
     keep_valid = _unique_preserve_order(
         [k for k in keep if isinstance(k, str) and k in valid_set]
     )
-
 
     if prune_max_remove >= 0:
         n_removed = len(cumulative_cols) - len(keep_valid)
@@ -676,11 +492,9 @@ def _ask_llm_prune(
             restore = removed[prune_max_remove:]
             keep_valid = _unique_preserve_order(keep_valid + restore)
             print(
-                f"  [限制] LLM 欲删除 {n_removed} 个，超过 prune_max_remove={prune_max_remove}，"
-                f"已补回 {len(restore)} 个，实际删除 {prune_max_remove} 个。"
+                f"  [Limit] The LLM requested removal of {n_removed} features, exceeding prune_max_remove={prune_max_remove}; "
+                f"restored {len(restore)} and removed {prune_max_remove}."
             )
-
-
 
     final_removed = set(cumulative_cols) - set(keep_valid)
     prune_reasons_valid = {
@@ -696,8 +510,6 @@ def _format_outer_round_start_hint(
     outer_round: int,
 ) -> str:
     """Implementation details are documented by the public API and repository guide."""
-
-
 
     lines = [
         f"[Outer loop round {outer_round} — Features retained after last LLM pruning]",
@@ -737,19 +549,6 @@ def _build_equation_info(
 ) -> dict:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
     cpu_model = model.to_cpu() if hasattr(model, "to_cpu") else model
     coefs = dict(zip(feature_cols, [float(c) for c in cpu_model.coef_[0]]))
     intercept = float(cpu_model.intercept_[0])
@@ -785,7 +584,7 @@ def _build_equation_info(
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="TRAIL：LLM 迭代特征构建 + LR")
+    parser = argparse.ArgumentParser(description="TRAIL: iterative LLM feature construction with logistic regression")
     parser.add_argument(
         "--config",
         default=os.path.join(os.path.dirname(__file__), "config.yaml"),
@@ -798,64 +597,64 @@ def parse_args() -> argparse.Namespace:
         choices=["init", "ml_round", "outer_eval", "llm_prune", "final", "analyst"],
         default=None,
         help=(
-            "两进程模式：init → [外层循环: [llm_propose_round → ml_round]×N"
-            " → outer_eval → llm_prune_round] × M → final → analyst。"
-            "不指定则单进程运行完整双层循环流程（含 analyst）。"
+            "Two-process mode: init -> [outer loop: [llm_propose_round -> ml_round] x N"
+            " -> outer_eval -> llm_prune_round] x M -> final -> analyst. "
+            "If omitted, run the complete nested loop in one process, including analyst."
         ),
     )
     parser.add_argument(
         "--round", type=int, default=1,
-        help="内层迭代轮次（ml_round 阶段使用，从 1 开始）",
+        help="Inner-loop iteration used by ml_round, starting at 1.",
     )
     parser.add_argument(
         "--outer-round", type=int, default=1,
-        help="外层循环轮次（outer_eval / llm_prune 阶段使用，从 1 开始）",
+        help="Outer-loop iteration used by outer_eval and llm_prune, starting at 1.",
     )
     parser.add_argument(
         "--state-dir", default=None,
-        help="阶段交接文件目录（默认 <output-dir>/_state）",
+        help="Phase-state directory (default: <output-dir>/_state).",
     )
     parser.add_argument(
         "--total-n",
         type=int,
         default=None,
         metavar="N",
-        help="总样本数（设置后按 val_ratio/test_ratio 自动计算三划分，覆盖 val_n/test_n/train_n）",
+        help="Total sample count; computes all splits from val_ratio/test_ratio and overrides val_n/test_n/train_n.",
     )
     parser.add_argument(
         "--val-ratio",
         type=float,
         default=None,
         metavar="FLOAT",
-        help="验证集比例（与 --total-n 配合使用，默认 0.1）",
+        help="Validation ratio used with --total-n (default: 0.1).",
     )
     parser.add_argument(
         "--test-ratio",
         type=float,
         default=None,
         metavar="FLOAT",
-        help="测试集比例（与 --total-n 配合使用，默认 0.1）",
+        help="Test ratio used with --total-n (default: 0.1).",
     )
     parser.add_argument(
         "--random-state",
         type=int,
         default=None,
         metavar="SEED",
-        help="数据划分随机种子（覆盖 config split.random_state）",
+        help="Data-split random seed; overrides config split.random_state.",
     )
     parser.add_argument(
         "--max-rounds",
         type=int,
         default=None,
         metavar="N",
-        help="最大内层迭代轮数（覆盖 config inner_loop.max_rounds）",
+        help="Maximum inner-loop rounds; overrides config inner_loop.max_rounds.",
     )
     parser.add_argument(
         "--early-stop",
         type=lambda x: x.lower() != "false",
         default=None,
         metavar="true|false",
-        help="是否开启 no_proposals / all_exec_failed 早停（覆盖 config inner_loop.early_stop）",
+        help="Whether no_proposals/all_exec_failed triggers early stopping; overrides config inner_loop.early_stop.",
     )
     parser.add_argument(
         "--max-outer-rounds",
@@ -869,57 +668,57 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=None,
         metavar="N",
-        help="每次 LLM 剪枝最多删除的特征数（覆盖 config outer_loop.prune_max_remove；-1=不限制）",
+        help="Maximum features removed per LLM-pruning step; overrides config outer_loop.prune_max_remove (-1: unlimited).",
     )
     parser.add_argument(
         "--allow-recursive-features",
         type=lambda x: x.lower() != "false",
         default=None,
         metavar="true|false",
-        help="是否允许递归特征（表达式引用其它 LLM 衍生特征）；"
+        help="Whether derived-feature expressions may reference other LLM-derived features; "
              "Overrides config feature_skill.allow_recursive_features; default: true",
     )
     parser.add_argument(
         "--oversampling-method",
         default=None,
         choices=["none", "smote", "borderline_smote", "adasyn", "random"],
-        help="训练集过采样方法（覆盖 config oversampling.method）",
+        help="Training-set oversampling method; overrides config oversampling.method.",
     )
     parser.add_argument(
         "--oversampling-k-neighbors",
         type=int,
         default=None,
         metavar="N",
-        help="SMOTE / BorderlineSMOTE / ADASYN 的邻居数（覆盖 config oversampling.k_neighbors）",
+        help="Neighbor count for SMOTE, BorderlineSMOTE, or ADASYN; overrides config oversampling.k_neighbors.",
     )
     parser.add_argument(
         "--oversampling-strategy",
         default=None,
         metavar="auto|FLOAT",
-        help="过采样目标比例（覆盖 config oversampling.sampling_strategy；auto 或少数类/多数类比例）",
+        help="Oversampling target; overrides config oversampling.sampling_strategy (auto or minority/majority ratio).",
     )
     parser.add_argument(
         "--threshold-search",
         type=lambda x: x.lower() != "false",
         default=None,
         metavar="true|false",
-        help="是否搜索最优阈值（覆盖 config threshold_search.enabled）",
+        help="Whether to search for the optimal threshold; overrides config threshold_search.enabled.",
     )
     parser.add_argument(
         "--threshold-fixed",
         type=float,
         default=None,
         metavar="FLOAT",
-        help="threshold-search=false 时使用的固定阈值（覆盖 config threshold_search.fixed_threshold）",
+        help="Fixed threshold used when threshold-search=false; overrides config threshold_search.fixed_threshold.",
     )
     parser.add_argument(
         "--best-metric",
         default=None,
         metavar="METRIC",
         help=(
-            "选择 best_model 的验证集指标（覆盖 config model_save.best_metric）。"
-            "可用：Accuracy/val_accuracy、F1/val_f1_positive、"
-            "val_roc_auc、val_pr_auc"
+            "Validation metric for best_model; overrides config model_save.best_metric. "
+            "Options: Accuracy/val_accuracy, F1/val_f1_positive, "
+            "val_roc_auc, val_pr_auc"
         ),
     )
     parser.add_argument(
@@ -927,55 +726,55 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=None,
         metavar="FLOAT",
-        help="特征筛选相关性阈值（覆盖 config feature_selection.correlation_threshold）",
+        help="Feature-selection correlation threshold; overrides config feature_selection.correlation_threshold.",
     )
     parser.add_argument(
         "--feature-mi-threshold",
         type=float,
         default=None,
         metavar="FLOAT",
-        help="特征筛选互信息阈值（覆盖 config feature_selection.mi_threshold）",
+        help="Feature-selection mutual-information threshold; overrides config feature_selection.mi_threshold.",
     )
     parser.add_argument(
         "--feature-vif-threshold",
         type=float,
         default=None,
         metavar="FLOAT",
-        help="特征筛选 VIF 阈值（覆盖 config feature_selection.vif_threshold）",
+        help="Feature-selection VIF threshold; overrides config feature_selection.vif_threshold.",
     )
     parser.add_argument(
         "--feature-l1-c",
         type=float,
         default=None,
         metavar="FLOAT",
-        help="特征筛选 L1 LogisticRegression 的 C（覆盖 config feature_selection.l1_C）",
+        help="C for feature-selection L1 logistic regression; overrides config feature_selection.l1_C.",
     )
     parser.add_argument(
         "--feature-base-redundancy-policy",
         default=None,
         choices=list(_BASE_REDUNDANCY_POLICIES),
         metavar="POLICY",
-        help="F_base 与 LLM 衍生特征冗余的取舍策略（覆盖 config feature_selection.base_redundancy_policy）："
-             "joint_filter=联合大筛对 F_base 同样生效；protect_base=F_base 全保留并删除冗余 LLM 特征",
+        help="Redundancy policy for F_base and LLM-derived features; overrides config feature_selection.base_redundancy_policy: "
+             "joint_filter screens F_base jointly; protect_base retains F_base and removes redundant LLM features",
     )
     parser.add_argument(
         "--data-cache",
         default=None,
         metavar="PATH",
-        help="DataSplit 缓存文件路径（存在则跳过 parquet 读取，不存在则计算后保存）",
+        help="DataSplit cache path; load it if present, otherwise compute and save it.",
     )
     parser.add_argument(
         "--sample-indices",
         default="",
         metavar="I,J,...",
-        help="逗号分隔的测试集样本下标，例如 '0,5,100'；与 probabilities/y_true 下标对齐；留空则不保存",
+        help="Comma-separated test-sample indices aligned with probabilities/y_true; leave empty to skip saving.",
     )
     parser.add_argument(
         "--analyst-enable-thinking",
         type=lambda x: x.lower() != "false",
         default=True,
         metavar="true|false",
-        help="分析者 Agent 是否启用 LLM 思考模式（Qwen3 thinking；默认 true）",
+        help="Whether the Analyst Agent enables Qwen3 thinking (default: true).",
     )
     return parser.parse_args()
 
@@ -1080,8 +879,6 @@ def _best_metric_log_key(best_metric_key: str) -> str:
 def run_init(args: argparse.Namespace) -> None:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
     with open(args.config, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
@@ -1127,7 +924,7 @@ def run_init(args: argparse.Namespace) -> None:
     random_state  = split_cfg.get("random_state", 42)
 
     print("=" * 60)
-    print("  TRAIL Phase init：ML 初始化（srui310，GPU cuML）")
+    print("  TRAIL Phase init: ML initialization (srui310, GPU cuML)")
     print("=" * 60)
 
     split, X_train_s, X_val_s, X_test_s, base_scaler = _load_split_and_scale(cfg, data_dir, device, cache_path=getattr(args, "data_cache", None))
@@ -1145,8 +942,8 @@ def run_init(args: argparse.Namespace) -> None:
         l1_class_weight=l1_class_weight,
     )
     if not F_base:
-        raise RuntimeError("特征选择后特征集为空，请检查 feature_selection 配置。")
-    print(f"\n基线特征集 F_base：{len(F_base)} 个特征")
+        raise RuntimeError("The feature set is empty after selection; check feature_selection.")
+    print(f"\nBaseline feature set F_base: {len(F_base)} features")
 
     X_train_os_base, y_train_os = apply_oversampling(
         X_train_s[F_base], split.y_train,
@@ -1158,7 +955,7 @@ def run_init(args: argparse.Namespace) -> None:
 
     best_cw = parse_class_weight(ci_cfg.get("pos_weight", 8))
     best_C  = float(ci_cfg.get("C", model_cfg.get("C", 1.0)))
-    print(f"\n[超参配置] class_weight={best_cw}，C={best_C}（来自配置文件）")
+    print(f"\n[Hyperparameters] class_weight={best_cw}, C={best_C} (from configuration)")
 
     base_model, actual_device = init_lr_model(
         device=device, class_weight=best_cw,
@@ -1174,13 +971,11 @@ def run_init(args: argparse.Namespace) -> None:
         base_model, X_train_os_base, y_train_os, X_val_s, split.y_val, F_base,
         metric="pr_auc",
     )
-    print(f"  基线验证集 ROC-AUC（val_base）：{val_base:.4f}")
-    print(f"  基线验证集 PR-AUC（val_pr_auc_base）：{val_pr_auc_base:.4f}")
-
+    print(f"  Baseline validation ROC-AUC (val_base): {val_base:.4f}")
+    print(f"  Baseline validation PR-AUC (val_pr_auc_base): {val_pr_auc_base:.4f}")
 
     base_model.fit(X_train_os_base, y_train_os)
     _val_probs_base = np.asarray(base_model.predict_proba(X_val_s[F_base]))[:, 1]
-
 
     ts_cfg = cfg.get("threshold_search", {})
     if ts_cfg.get("enabled", False):
@@ -1189,11 +984,11 @@ def run_init(args: argparse.Namespace) -> None:
             metric=ts_cfg.get("metric", "f1_positive"),
             candidates=ts_cfg.get("candidates", None),
         )
-        print(f"  [阈值搜索] 基线模型 threshold = {best_threshold:.4f}"
-              f"（目标：{ts_cfg.get('metric', 'f1_positive')}，验证集）")
+        print(f"  [Threshold search] Baseline threshold = {best_threshold:.4f}"
+              f" (metric: {ts_cfg.get('metric', 'f1_positive')}, validation set)")
     else:
         best_threshold = float(ts_cfg.get("fixed_threshold", 0.5))
-        print(f"  [阈值搜索] 禁用，使用固定阈值 {best_threshold}")
+        print(f"  [Threshold search] Disabled; using fixed threshold {best_threshold}")
 
     val_f1_base = float(_f1_score(
         np.asarray(split.y_val).ravel(),
@@ -1204,8 +999,8 @@ def run_init(args: argparse.Namespace) -> None:
         np.asarray(split.y_val).ravel(),
         (_val_probs_base >= best_threshold).astype(int),
     ))
-    print(f"  基线验证集 正类F1（val_f1_base）：{val_f1_base:.4f}")
-    print(f"  基线验证集 Accuracy（val_accuracy_base）：{val_accuracy_base:.4f}")
+    print(f"  Baseline validation positive F1 (val_f1_base): {val_f1_base:.4f}")
+    print(f"  Baseline validation accuracy (val_accuracy_base): {val_accuracy_base:.4f}")
 
     ol_cfg = cfg.get("outer_loop", {})
     state = {
@@ -1230,7 +1025,6 @@ def run_init(args: argparse.Namespace) -> None:
     with open(os.path.join(state_dir, "state.json"), "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
 
-
     base_scaler_params = {
         col: {"mean": float(m), "std": float(s)}
         for col, m, s in zip(split.available_cols, base_scaler.mean_, base_scaler.scale_)
@@ -1245,17 +1039,16 @@ def run_init(args: argparse.Namespace) -> None:
         base_cols=F_base,
     )
 
-
     ms_cfg = cfg.get("model_save", {})
     if ms_cfg.get("enabled", True):
         baseline_pkl = os.path.join(state_dir, "baseline_model.pkl")
         _save_model_pkl(base_model, baseline_pkl)
-        print(f"  基线模型已保存: {baseline_pkl}")
+        print(f"  Baseline model saved: {baseline_pkl}")
 
-    print(f"\n[Phase init] 完成 ✓")
-    print(f"  F_base：{len(F_base)} 个特征，val_base={val_base:.4f}")
-    print(f"  状态已保存到：{state_dir}/")
-    print(f"  下一步：使用 srui310_qwen 运行 llm_propose_round.py --round 1 --state-dir {state_dir}")
+    print("\n[Phase init] Completed")
+    print(f"  F_base: {len(F_base)} features, val_base={val_base:.4f}")
+    print(f"  State saved to: {state_dir}/")
+    print(f"  Next: run llm_propose_round.py --round 1 --state-dir {state_dir} with srui310_qwen")
 
 
 # ============================================================
@@ -1264,9 +1057,6 @@ def run_init(args: argparse.Namespace) -> None:
 
 def run_ml_round(args: argparse.Namespace) -> None:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
 
     round_num = args.round
 
@@ -1297,7 +1087,7 @@ def run_ml_round(args: argparse.Namespace) -> None:
 
     for p in [state_path, iter_state_path, proposals_path]:
         if not os.path.exists(p):
-            raise FileNotFoundError(f"缺少文件: {p}")
+            raise FileNotFoundError(f"Missing file: {p}")
 
     with open(state_path, encoding="utf-8") as f:
         state = json.load(f)
@@ -1326,17 +1116,15 @@ def run_ml_round(args: argparse.Namespace) -> None:
     proposal_registry = iter_state.get("proposal_registry", {})
     outer_loop_logs = iter_state.get("outer_loop_logs", [])
 
-
     base_cols_prev = _unique_preserve_order(iter_state.get("base_cols") or F_base)
 
     print("=" * 60)
-    print(f"  TRAIL Phase ml_round：第 {round_num}/{max_rounds} 轮 ML（srui310，GPU cuML）")
-    print(f"  累积新特征：{len(cumulative_cols)} 个")
-    print(f"  收到 {len(proposals_raw)} 个 LLM 提案")
+    print(f"  TRAIL Phase ml_round: ML round {round_num}/{max_rounds} (srui310, GPU cuML)")
+    print(f"  Cumulative new features: {len(cumulative_cols)}")
+    print(f"  Received {len(proposals_raw)} LLM proposals")
     print("=" * 60)
 
     split, X_train_s, X_val_s, X_test_s, _ = _load_split_and_scale(cfg, data_dir, device, cache_path=getattr(args, "data_cache", None))
-
 
     cum_train_path = os.path.join(state_dir, "cum_train_feats.parquet")
     cum_val_path   = os.path.join(state_dir, "cum_val_feats.parquet")
@@ -1349,14 +1137,13 @@ def run_ml_round(args: argparse.Namespace) -> None:
         cum_val_df   = _drop_duplicate_columns(pd.read_parquet(cum_val_path))
         cum_test_df  = _drop_duplicate_columns(pd.read_parquet(cum_test_path))
 
-
     proposals = [
         FeatureProposal(name=p["name"], expression=p["expression"], reason=p["reason"])
         for p in proposals_raw
     ]
 
     if not proposals:
-        print("  [警告] LLM 未返回任何提案。")
+        print("  [Warning] The LLM returned no proposals.")
         log = {
             "outer_round": outer_round_num, "round_num": round_num,
             "proposed_count": 0, "executable_count": 0,
@@ -1372,7 +1159,6 @@ def run_ml_round(args: argparse.Namespace) -> None:
             _write_stop(state_dir, "no_proposals")
         return
 
-
     skill = FeatureSkill(
         client=None,
         max_proposals=fe_cfg.get("max_proposals", 12),
@@ -1380,19 +1166,16 @@ def run_ml_round(args: argparse.Namespace) -> None:
         corr_redundancy_threshold=fe_cfg.get("corr_redundancy_threshold", 0.85),
     )
 
-
     allow_recursive = fe_cfg.get("allow_recursive_features", True)
     if not allow_recursive:
-        print("  [递归特征] 已禁用：仅保留仅由原始字段构成的一阶特征，"
-              "引用衍生特征的提案将被排除。")
-
+        print("  [Recursive features] Disabled: retaining only first-order features built from raw columns, "
+              "proposals referencing derived features will be excluded.")
 
     prior_train = recompute_prior_features(split.X_train_raw, cumulative_cols, proposal_registry)
     prior_val   = recompute_prior_features(split.X_val_raw,   cumulative_cols, proposal_registry)
     prior_test  = recompute_prior_features(split.X_test_raw,  cumulative_cols, proposal_registry)
 
-
-    print(f"[执行] 在训练集、验证集、测试集上执行第 {round_num} 轮特征表达式...")
+    print(f"[Execution] Running round-{round_num} feature expressions on train, validation, and test sets...")
     new_train_raw = skill.execute(split.X_train_raw, proposals, prior_features=prior_train,
                                   allow_recursive_features=allow_recursive)
     new_val_raw   = skill.execute(split.X_val_raw,   proposals, prior_features=prior_val,
@@ -1404,7 +1187,7 @@ def run_ml_round(args: argparse.Namespace) -> None:
     # (LLM may propose the same name twice; duplicates cause a shape mismatch below)
     executable_names = list(dict.fromkeys(p.name for p in proposals if p.executable))
     if not executable_names:
-        print("  [警告] 所有提案表达式执行失败。")
+        print("  [Warning] All proposed expressions failed to execute.")
         log = {
             "outer_round": outer_round_num, "round_num": round_num,
             "proposed_count": len(proposals), "executable_count": 0,
@@ -1426,7 +1209,6 @@ def run_ml_round(args: argparse.Namespace) -> None:
             _write_stop(state_dir, "all_exec_failed")
         return
 
-
     new_train_df = pd.DataFrame({name: new_train_raw[name] for name in executable_names})
     new_val_df   = pd.DataFrame(
         {name: new_val_raw.get(name,  pd.Series(0.0, index=split.X_val_raw.index))
@@ -1440,7 +1222,6 @@ def run_ml_round(args: argparse.Namespace) -> None:
     new_train_s = pd.DataFrame(new_scaler.fit_transform(new_train_df), columns=executable_names)
     new_val_s   = pd.DataFrame(new_scaler.transform(new_val_df),       columns=executable_names)
     new_test_s  = pd.DataFrame(new_scaler.transform(new_test_df),      columns=executable_names)
-
 
     for p in proposals:
         if p.executable and p.name not in proposal_registry:
@@ -1457,8 +1238,6 @@ def run_ml_round(args: argparse.Namespace) -> None:
             proposal_registry[name]["scaler_mean"] = float(new_scaler.mean_[i])
             proposal_registry[name]["scaler_std"]  = float(new_scaler.scale_[i])
 
-
-
     _all_existing = set(F_base) | set(cumulative_cols)
     _new_only_names = [n for n in executable_names if n not in _all_existing]
     _cand_parts = [X_train_s[F_base].reset_index(drop=True)]
@@ -1468,7 +1247,7 @@ def run_ml_round(args: argparse.Namespace) -> None:
         _cand_parts.append(new_train_s[_new_only_names].reset_index(drop=True))
     candidate_train_df = _concat_unique_columns(_cand_parts)
 
-    print(f"\n[大筛] 第 {round_num} 轮：对全局特征集（{len(cumulative_cols)} 累积 + {len(_new_only_names)} 新候选）执行 select_features...")
+    print(f"\n[Screening] Round {round_num}: select_features on {len(cumulative_cols)} cumulative + {len(_new_only_names)} new candidates...")
     _fe_cfg = cfg.get("feature_selection", {})
     _l1_cw  = ci_cfg.get("l1_class_weight", "balanced")
     _l1_cw  = None if _l1_cw in (None, "null", "none") else _l1_cw
@@ -1491,7 +1270,6 @@ def run_ml_round(args: argparse.Namespace) -> None:
         l1_class_weight=_l1_cw,
     )
 
-
     _base_policy = _normalize_base_redundancy_policy(_fe_cfg.get("base_redundancy_policy", "joint_filter"))
     base_kept, new_cumulative_proposal = _resolve_base_redundancy(
         policy=_base_policy,
@@ -1513,14 +1291,7 @@ def run_ml_round(args: argparse.Namespace) -> None:
 
     round_new = [c for c in new_cumulative_proposal if c not in set(cumulative_cols)]
 
-
-
-
-
-
     #
-
-
 
     def _load_phys(_path: str, _cached: "pd.DataFrame | None") -> "pd.DataFrame | None":
         if _cached is not None:
@@ -1549,8 +1320,8 @@ def run_ml_round(args: argparse.Namespace) -> None:
         _concat_unique_columns(_pv).to_parquet(cum_val_path,   index=False)
         _concat_unique_columns(_pte).to_parquet(cum_test_path,  index=False)
     cumulative_cols = new_cumulative_proposal
-    print(f"  → 大筛完成，新增 {len(round_new)} 个特征，累积共 {len(cumulative_cols)} 个"
-          f"（物理档案保留 {len(_existing_set | set(_added_phys))} 列）。")
+    print(f"  Screening complete: added {len(round_new)} features; {len(cumulative_cols)} cumulative"
+          f" (physical archive retains {len(_existing_set | set(_added_phys))} columns).")
 
     stopped_reason = "max_rounds" if round_num >= max_rounds else ""
 
@@ -1574,7 +1345,6 @@ def run_ml_round(args: argparse.Namespace) -> None:
     }
     iteration_logs.append(log)
 
-
     context_hint = skill.format_feedback(
         proposals=proposals,
         round_num=round_num,
@@ -1594,11 +1364,11 @@ def run_ml_round(args: argparse.Namespace) -> None:
     )
 
     if stopped_reason:
-        print(f"\n  [停止] 触发停止条件：{stopped_reason}")
+        print(f"\n  [Stop] Triggered condition: {stopped_reason}")
         _write_stop(state_dir, stopped_reason)
     else:
-        print(f"\n[Phase ml_round {round_num}] 完成 ✓")
-        print(f"  下一步：使用 srui310_qwen 运行 llm_propose_round.py --round {round_num + 1}")
+        print(f"\n[Phase ml_round {round_num}] Completed")
+        print(f"  Next: run llm_propose_round.py --round {round_num + 1} with srui310_qwen")
 
 
 # ============================================================
@@ -1607,7 +1377,6 @@ def run_ml_round(args: argparse.Namespace) -> None:
 
 def run_final(args: argparse.Namespace) -> None:
     """Implementation details are documented by the public API and repository guide."""
-
 
     with open(args.config, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
@@ -1664,8 +1433,8 @@ def run_final(args: argparse.Namespace) -> None:
     base_cols = _unique_preserve_order(iter_state.get("base_cols") or F_base)
 
     print("=" * 60)
-    print("  TRAIL Phase final：最终评估（srui310，GPU cuML）")
-    print(f"  累积新特征：{len(cumulative_cols)} 个")
+    print("  TRAIL Phase final: final evaluation (srui310, GPU cuML)")
+    print(f"  Cumulative new features: {len(cumulative_cols)}")
     print("=" * 60)
 
     split, X_train_s, X_val_s, X_test_s, _ = _load_split_and_scale(cfg, data_dir, device, cache_path=getattr(args, "data_cache", None))
@@ -1710,7 +1479,7 @@ def run_final(args: argparse.Namespace) -> None:
         final_model.fit(X_train_os_aug, y_train_os_aug)
         X_val_final  = X_val_aug
     else:
-        print("  [注意] 无新特征被接纳，回退至基线模型。")
+        print("  [Note] No new features were accepted; falling back to the baseline model.")
         final_cols = F_base
         final_model, actual_device = init_lr_model(
             device=device, class_weight=best_cw,
@@ -1729,7 +1498,7 @@ def run_final(args: argparse.Namespace) -> None:
         X_test_final = X_test_s
         X_val_final  = X_val_s
 
-    print(f"  [阈值] 使用基线模型确定的固定阈值 {best_threshold:.4f}")
+    print(f"  [Threshold] Using baseline-model threshold {best_threshold:.4f}")
 
     test_results = evaluate_lr(
         final_model, X_test_final, split.y_test, final_cols,
@@ -1761,7 +1530,6 @@ def run_final(args: argparse.Namespace) -> None:
         "device":             actual_device,
     }
     save_results_json(test_results, os.path.join(output_dir, "test_results_final.json"), metadata)
-
 
     logs_dir = os.path.join(output_dir, "logs")
     os.makedirs(logs_dir, exist_ok=True)
@@ -1810,13 +1578,11 @@ def run_final(args: argparse.Namespace) -> None:
     save_sample_cases(output_dir, split.X_test_raw, split.y_test,
                       test_results["probabilities"], best_threshold, _sample_indices)
 
-
     ms_cfg = cfg.get("model_save", {})
     if ms_cfg.get("enabled", True):
         models_dir = os.path.join(output_dir, "models")
         os.makedirs(models_dir, exist_ok=True)
         best_metric_key = _normalize_best_metric(ms_cfg.get("best_metric", "val_roc_auc"))
-
 
         base_scaler_path = os.path.join(state_dir, "base_scaler.json")
         base_scaler_dict = {}
@@ -1824,7 +1590,6 @@ def run_final(args: argparse.Namespace) -> None:
             with open(base_scaler_path, encoding="utf-8") as f:
                 base_scaler_dict = json.load(f)
         proposal_registry = iter_state.get("proposal_registry", {})
-
 
         final_pkl = os.path.join(models_dir, "final_model.pkl")
         _save_model_pkl(final_model, final_pkl)
@@ -1845,8 +1610,6 @@ def run_final(args: argparse.Namespace) -> None:
         }
         with open(os.path.join(models_dir, "final_model_info.json"), "w", encoding="utf-8") as f:
             json.dump(final_info, f, ensure_ascii=False, indent=2)
-
-
 
         outer_loop_logs_all = [{
             "outer_round":               0,
@@ -1877,12 +1640,6 @@ def run_final(args: argparse.Namespace) -> None:
                     "val_accuracy_before_pruning": oe.get("val_accuracy", 0.0),
                     "features_before_pruning":   oe.get("cumulative_cols", []),
                 })
-
-
-
-
-
-
 
         logged_rounds = {rec["outer_round"] for rec in outer_loop_logs_all}
         for _fn in sorted(os.listdir(state_dir)):
@@ -1932,7 +1689,7 @@ def run_final(args: argparse.Namespace) -> None:
                         _build_equation_info(_baseline_model, F_base, base_scaler_dict, proposal_registry)
                     )
                 except Exception as e:
-                    print(f"  [警告] 基线模型方程信息生成失败：{e}")
+                    print(f"  [Warning] Failed to generate baseline equation information: {e}")
         else:
             best_src_pkl  = os.path.join(state_dir, f"interim_model_outer{best_or}.pkl")
             best_src_info = os.path.join(state_dir, f"interim_model_outer{best_or}_info.json")
@@ -1964,7 +1721,6 @@ def run_final(args: argparse.Namespace) -> None:
             best_eval_fields = {}
             try:
 
-
                 _best_new_cols = [c for c in best_feature_cols if c not in X_test_s.columns]
                 _missing_in_cum = (
                     [c for c in _best_new_cols if c not in cum_test_df.columns]
@@ -1982,8 +1738,8 @@ def run_final(args: argparse.Namespace) -> None:
                         )
                     _still_missing = [c for c in _missing_in_cum if c not in _rebuilt]
                     if _still_missing:
-                        print(f"  [警告] best_model 有 {len(_still_missing)} 个特征无法重建"
-                              f"（无 expression）：{_still_missing}")
+                        print(f"  [Warning] Could not rebuild {len(_still_missing)} best_model features"
+                              f" (no expression)：{_still_missing}")
                 X_test_best = _build_eval_frame_for_cols(best_feature_cols, X_test_s, cum_test_df)
                 best_test_results = evaluate_lr(
                     best_model_for_eval, X_test_best, split.y_test, best_feature_cols,
@@ -2025,14 +1781,14 @@ def run_final(args: argparse.Namespace) -> None:
             with open(os.path.join(models_dir, "best_model_info.json"), "w", encoding="utf-8") as f:
                 json.dump(best_info, f, ensure_ascii=False, indent=2)
             is_same = (best_info.get("feature_cols") == final_cols)
-            print(f"\n[模型保存] 最优外层轮次：第 {best_or} 轮"
+            print(f"\n[Model saving] Best outer round: {best_or}"
                   f"（{best_metric_key} = {best_val_value:.4f}）"
-                  + ("  ← 与 final_model 相同" if is_same else ""))
+                  + ("  ← same as final_model" if is_same else ""))
             print(f"  final_model → {final_pkl}")
             print(f"  best_model  → {os.path.join(models_dir, 'best_model.pkl')}")
         else:
-            print(f"  [警告] 未找到外层第 {best_or} 轮的模型文件（跳过 best_model 保存）。"
-                  "  请确认 init/outer_eval 阶段已开启 model_save.enabled。")
+            print(f"  [Warning] Model file for outer round {best_or} not found; skipping best_model."
+                  "  Confirm model_save.enabled was active during init/outer_eval.")
 
         # Save analyst input for phase analyst (PYTHON_LLM) to consume
         _save_analyst_input(
@@ -2057,9 +1813,9 @@ def run_final(args: argparse.Namespace) -> None:
     print(f"\n{'=' * 60}")
     print(f"  TRAIL completed. Test ROC-AUC = {test_results['auc']:.4f}  "
           f"PR-AUC = {test_results['pr_auc']:.4f}  "
-          f"正类 F1 = {test_results['pos_f1']:.4f}")
-    print(f"  累积接受新特征：{cumulative_cols}")
-    print(f"  结果已保存至：{output_dir}")
+          f"positive F1 = {test_results['pos_f1']:.4f}")
+    print(f"  Cumulative accepted features: {cumulative_cols}")
+    print(f"  Results saved to: {output_dir}")
     print(f"{'=' * 60}")
 
 
@@ -2069,10 +1825,6 @@ def run_final(args: argparse.Namespace) -> None:
 
 def run_outer_eval(args: argparse.Namespace) -> None:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
 
     outer_round = args.outer_round
 
@@ -2099,7 +1851,7 @@ def run_outer_eval(args: argparse.Namespace) -> None:
     for p in [os.path.join(state_dir, "state.json"),
               os.path.join(state_dir, "iter_state.json")]:
         if not os.path.exists(p):
-            raise FileNotFoundError(f"缺少文件: {p}")
+            raise FileNotFoundError(f"Missing file: {p}")
 
     with open(os.path.join(state_dir, "state.json"), encoding="utf-8") as f:
         state = json.load(f)
@@ -2131,8 +1883,8 @@ def run_outer_eval(args: argparse.Namespace) -> None:
     base_cols = _unique_preserve_order(iter_state.get("base_cols") or F_base)
 
     print("=" * 60)
-    print(f"  TRAIL Phase outer_eval：外层第 {outer_round}/{max_outer_rounds} 轮（srui310）")
-    print(f"  累积新特征：{len(cumulative_cols)} 个")
+    print(f"  TRAIL Phase outer_eval: outer round {outer_round}/{max_outer_rounds} (srui310)")
+    print(f"  Cumulative new features: {len(cumulative_cols)}")
     print("=" * 60)
 
     split, X_train_s, X_val_s, _, _ = _load_split_and_scale(
@@ -2154,7 +1906,6 @@ def run_outer_eval(args: argparse.Namespace) -> None:
              _take_existing_unique_columns(cum_val_df, cumulative_cols)[0].reset_index(drop=True)],
         )
         interim_cols = _unique_preserve_order(base_cols + cumulative_cols)
-
 
         interim_model, _ = init_lr_model(
             device=device, class_weight=best_cw,
@@ -2188,17 +1939,15 @@ def run_outer_eval(args: argparse.Namespace) -> None:
             np.asarray(split.y_val).ravel(),
             (_val_probs_int >= best_threshold).astype(int),
         ))
-        print(f"  中间模型 验证集 ROC-AUC = {val_auc:.4f}（基线 {val_base:.4f}，增益 {val_auc - val_base:+.4f}）")
-        print(f"  中间模型 验证集 PR-AUC  = {val_pr_auc:.4f}")
-        print(f"  中间模型 验证集 正类F1   = {val_f1:.4f}")
-        print(f"  中间模型 验证集 Accuracy = {val_accuracy:.4f}")
-
+        print(f"  Interim validation ROC-AUC = {val_auc:.4f} (baseline {val_base:.4f}, gain {val_auc - val_base:+.4f})")
+        print(f"  Interim validation PR-AUC  = {val_pr_auc:.4f}")
+        print(f"  Interim validation positive F1 = {val_f1:.4f}")
+        print(f"  Interim validation accuracy = {val_accuracy:.4f}")
 
         ms_cfg = cfg.get("model_save", {})
         if ms_cfg.get("enabled", True):
             interim_pkl = os.path.join(state_dir, f"interim_model_outer{outer_round}.pkl")
             _save_model_pkl(interim_model, interim_pkl)
-
 
             base_scaler_path = os.path.join(state_dir, "base_scaler.json")
             base_scaler_dict = {}
@@ -2222,8 +1971,7 @@ def run_outer_eval(args: argparse.Namespace) -> None:
             info_path = os.path.join(state_dir, f"interim_model_outer{outer_round}_info.json")
             with open(info_path, "w", encoding="utf-8") as f:
                 json.dump(interim_info, f, ensure_ascii=False, indent=2)
-            print(f"  中间模型已保存: {interim_pkl}")
-
+            print(f"  Interim model saved: {interim_pkl}")
 
         feature_stats = _compute_feature_stats(
             model=interim_model,
@@ -2236,7 +1984,6 @@ def run_outer_eval(args: argparse.Namespace) -> None:
         pairwise_summary = _pairwise_corr_summary(
             X_train=X_train_aug, cols=cumulative_cols, threshold=0.5, top_k=10
         )
-
 
         pruning_prompt = _build_pruning_prompt(
             feature_stats=feature_stats,
@@ -2254,7 +2001,6 @@ def run_outer_eval(args: argparse.Namespace) -> None:
         with open(prompt_path, "w", encoding="utf-8") as f:
             f.write(pruning_prompt)
 
-
         eval_meta = {
             "outer_round":       outer_round,
             "val_auc":           val_auc,
@@ -2267,9 +2013,9 @@ def run_outer_eval(args: argparse.Namespace) -> None:
         with open(os.path.join(state_dir, "outer_eval.json"), "w", encoding="utf-8") as f:
             json.dump(eval_meta, f, ensure_ascii=False, indent=2)
 
-        print(f"\n[Phase outer_eval {outer_round}] 完成 ✓")
-        print(f"  剪枝提示词已保存: {prompt_path}")
-        print(f"  下一步：使用 srui310_qwen 运行 --phase llm_prune --outer-round {outer_round}")
+        print(f"\n[Phase outer_eval {outer_round}] Completed")
+        print(f"  Pruning prompt saved: {prompt_path}")
+        print(f"  Next: run --phase llm_prune --outer-round {outer_round} with srui310_qwen")
     else:
 
         val_pr_auc_base = state.get("val_pr_auc_base", 0.0)
@@ -2298,9 +2044,9 @@ def run_outer_eval(args: argparse.Namespace) -> None:
                         "val_f1_positive": val_f1_base,
                         "val_accuracy":    val_accuracy_base,
                     }, f, ensure_ascii=False, indent=2)
-                print(f"  [Phase outer_eval] 无累积特征，基线模型已保存为: {interim_pkl}")
+                print(f"  [Phase outer_eval] No cumulative features; baseline model saved as: {interim_pkl}")
             else:
-                print("  [Phase outer_eval] 无累积特征且未找到 baseline_model.pkl，跳过中间模型保存。")
+                print("  [Phase outer_eval] No cumulative features or baseline_model.pkl; skipping interim-model saving.")
         with open(os.path.join(state_dir, "outer_eval.json"), "w", encoding="utf-8") as f:
             json.dump({
                 "outer_round":      outer_round,
@@ -2311,7 +2057,7 @@ def run_outer_eval(args: argparse.Namespace) -> None:
                 "cumulative_cols":  [],
                 "prune_max_remove": prune_max_remove,
             }, f, ensure_ascii=False, indent=2)
-        print("[Phase outer_eval] 无累积特征，跳过中间模型训练。")
+        print("[Phase outer_eval] No cumulative features; skipping interim-model training.")
 
 
 # ============================================================
@@ -2320,10 +2066,6 @@ def run_outer_eval(args: argparse.Namespace) -> None:
 
 def run_llm_prune(args: argparse.Namespace) -> None:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
 
     outer_round = args.outer_round
 
@@ -2344,7 +2086,7 @@ def run_llm_prune(args: argparse.Namespace) -> None:
 
     for p in [iter_state_path, outer_eval_path]:
         if not os.path.exists(p):
-            raise FileNotFoundError(f"缺少文件: {p}（请先运行 --phase outer_eval）")
+            raise FileNotFoundError(f"Missing file: {p} (run --phase outer_eval first)")
 
     with open(iter_state_path, encoding="utf-8") as f:
         iter_state = json.load(f)
@@ -2362,12 +2104,12 @@ def run_llm_prune(args: argparse.Namespace) -> None:
     val_f1           = outer_eval.get("val_f1", 0.0)
 
     print("=" * 60)
-    print(f"  TRAIL Phase llm_prune：外层第 {outer_round} 轮剪枝（srui310_qwen）")
-    print(f"  候选特征数：{len(cumulative_cols)}")
+    print(f"  TRAIL Phase llm_prune: pruning after outer round {outer_round} (srui310_qwen)")
+    print(f"  Candidate feature count: {len(cumulative_cols)}")
     print("=" * 60)
 
     if not cumulative_cols:
-        print("  [跳过] 无累积特征，不进行 LLM 剪枝。")
+        print("  [Skip] No cumulative features; skipping LLM pruning.")
         outer_loop_logs = iter_state.get("outer_loop_logs", [])
         logged_rounds = {rec["outer_round"] for rec in outer_loop_logs}
         if outer_round not in logged_rounds:
@@ -2394,8 +2136,7 @@ def run_llm_prune(args: argparse.Namespace) -> None:
             f.write("")
         return
 
-
-    print("\n[LLM] 正在加载本地模型...")
+    print("\n[LLM] Loading local model...")
     client = LocalLLMClient(cfg["llm"])
     kept_features, prune_reasons = _ask_llm_prune(
         client=client,
@@ -2406,7 +2147,6 @@ def run_llm_prune(args: argparse.Namespace) -> None:
     kept_features = _unique_preserve_order(kept_features)
     features_before = list(cumulative_cols)
     pruned_features = [c for c in cumulative_cols if c not in set(kept_features)]
-
 
     outer_loop_logs = iter_state.get("outer_loop_logs", [])
     outer_loop_logs.append({
@@ -2436,18 +2176,13 @@ def run_llm_prune(args: argparse.Namespace) -> None:
     with open(os.path.join(state_dir, "context_hint.txt"), "w", encoding="utf-8") as f:
         f.write(context_hint)
 
-
-
-
-
-
-    print(f"\n[Phase llm_prune {outer_round}] 完成 ✓")
-    print(f"  保留 {len(kept_features)} 个，删除 {len(pruned_features)} 个")
+    print(f"\n[Phase llm_prune {outer_round}] Completed")
+    print(f"  Retained {len(kept_features)}; removed {len(pruned_features)}")
     if pruned_features:
-        print(f"  被删除：{pruned_features}")
+        print(f"  Removed: {pruned_features}")
         for _pf, _pr in prune_reasons.items():
             print(f"    {_pf}：{_pr}")
-    print(f"  下一步：重置 STOP 文件，进入外层第 {outer_round + 1} 轮内层循环")
+    print(f"  Next: reset STOP and enter the inner loop for outer round {outer_round + 1}")
 
 
 # ============================================================
@@ -2456,9 +2191,6 @@ def run_llm_prune(args: argparse.Namespace) -> None:
 
 def run_analyst(args: argparse.Namespace) -> None:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
 
     with open(args.config, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
@@ -2470,16 +2202,16 @@ def run_analyst(args: argparse.Namespace) -> None:
 
     input_path = os.path.join(state_dir, "analyst_input.json")
     if not os.path.exists(input_path):
-        print(f"  [分析者] 未找到 analyst_input.json：{input_path}，跳过。")
+        print(f"  [Analyst] analyst_input.json not found: {input_path}; skipping.")
         return
 
     with open(input_path, encoding="utf-8") as f:
         analyst_input = json.load(f)
 
     print("=" * 60)
-    print("  TRAIL Phase analyst：LLM 交通分析者（srui310_qwen）")
+    print("  TRAIL Phase analyst: LLM transportation analyst (srui310_qwen)")
     print("=" * 60)
-    print("\n[LLM] 正在加载模型...")
+    print("\n[LLM] Loading model...")
     client = LocalLLMClient(cfg["llm"])
 
     enable_thinking = getattr(args, "analyst_enable_thinking", True)
@@ -2490,7 +2222,7 @@ def run_analyst(args: argparse.Namespace) -> None:
         llm_model_name=cfg["llm"].get("model_name_or_path", "unknown"),
         enable_thinking=enable_thinking,
     )
-    print("\n[Phase analyst] 完成 ✓")
+    print("\n[Phase analyst] Completed")
 
 
 # ============================================================
@@ -2500,7 +2232,6 @@ def run_analyst(args: argparse.Namespace) -> None:
 def run_full(args: argparse.Namespace) -> None:
     with open(args.config, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
-
 
     if getattr(args, "total_n", None) is not None:
         cfg.setdefault("split", {})["total_n"] = args.total_n
@@ -2562,10 +2293,9 @@ def run_full(args: argparse.Namespace) -> None:
 
     print("=" * 60)
     print("  TRAIL: iterative LLM feature discovery and logistic regression")
-    print(f"  外层循环：最多 {max_outer_rounds} 轮（提案 → 回归 → LLM剪枝）")
-    print(f"  内层循环：每外层轮次最多 {max_rounds} 轮特征提案")
+    print(f"  Outer loop: up to {max_outer_rounds} rounds (proposal -> regression -> LLM pruning)")
+    print(f"  Inner loop: up to {max_rounds} feature-proposal rounds per outer round")
     print("=" * 60)
-
 
     field_descriptions, _, labels, _ = load_description(data_dir)
     split: DataSplit = load_and_split(
@@ -2577,7 +2307,6 @@ def run_full(args: argparse.Namespace) -> None:
         cache_path=args.data_cache,
     )
     print_split_info(split)
-
 
     base_scaler = StandardScaler()
     X_train_s = pd.DataFrame(
@@ -2592,8 +2321,6 @@ def run_full(args: argparse.Namespace) -> None:
         base_scaler.transform(split.X_test_raw).astype(np.float32),
         columns=split.available_cols,
     )
-
-
 
     base_scaler_dict = {
         col: {"mean": float(m), "std": float(s)}
@@ -2615,11 +2342,10 @@ def run_full(args: argparse.Namespace) -> None:
     )
     if not F_base:
         raise RuntimeError(
-            "特征选择后特征集为空，请检查 feature_selection 阈值配置"
-            "（mi_threshold / l1_C 是否过严）。"
+            "The feature set is empty after selection; check feature_selection thresholds"
+            " (mi_threshold or l1_C may be too strict)."
         )
-    print(f"\n基线特征集 F_base：{len(F_base)} 个特征")
-
+    print(f"\nBaseline feature set F_base: {len(F_base)} features")
 
     X_train_os_base, y_train_os = apply_oversampling(
         X_train_s[F_base], split.y_train,
@@ -2629,13 +2355,11 @@ def run_full(args: argparse.Namespace) -> None:
         sampling_strategy=os_cfg.get("sampling_strategy", "auto"),
     )
 
-
     best_cw = parse_class_weight(ci_cfg.get("pos_weight", 8))
     best_C  = float(ci_cfg.get("C", model_cfg.get("C", 1.0)))
-    print(f"\n[超参配置] class_weight={best_cw}，C={best_C}（来自配置文件）")
+    print(f"\n[Hyperparameters] class_weight={best_cw}, C={best_C} (from configuration)")
 
-
-    print("\n训练基线逻辑回归（F_base）...")
+    print("\nTraining baseline logistic regression (F_base)...")
     base_model, actual_device = init_lr_model(
         device=device,
         class_weight=best_cw,
@@ -2654,9 +2378,8 @@ def run_full(args: argparse.Namespace) -> None:
     )
     base_model.fit(X_train_os_base, y_train_os)
     _val_probs_base = np.asarray(base_model.predict_proba(X_val_s[F_base]))[:, 1]
-    print(f"  基线验证集 ROC-AUC（val_base）：{val_auc_base:.4f}")
-    print(f"  基线验证集 PR-AUC（val_pr_auc_base）：{val_pr_auc_base:.4f}")
-
+    print(f"  Baseline validation ROC-AUC (val_base): {val_auc_base:.4f}")
+    print(f"  Baseline validation PR-AUC (val_pr_auc_base): {val_pr_auc_base:.4f}")
 
     if threshold_enabled:
         best_threshold = find_best_threshold(
@@ -2664,11 +2387,11 @@ def run_full(args: argparse.Namespace) -> None:
             metric=threshold_metric,
             candidates=threshold_candidates,
         )
-        print(f"  [阈值搜索] 基线模型 threshold = {best_threshold:.4f}"
-              f"（目标：{threshold_metric}，验证集）")
+        print(f"  [Threshold search] Baseline threshold = {best_threshold:.4f}"
+              f" (metric: {threshold_metric}, validation set)")
     else:
         best_threshold = threshold_fixed
-        print(f"  [阈值搜索] 禁用，使用固定阈值 {threshold_fixed}")
+        print(f"  [Threshold search] Disabled; using fixed threshold {threshold_fixed}")
 
     val_f1_base = float(_f1_score(
         np.asarray(split.y_val).ravel(),
@@ -2679,11 +2402,10 @@ def run_full(args: argparse.Namespace) -> None:
         np.asarray(split.y_val).ravel(),
         (_val_probs_base >= best_threshold).astype(int),
     ))
-    print(f"  基线验证集 正类F1（val_f1_base）：{val_f1_base:.4f}")
-    print(f"  基线验证集 Accuracy（val_accuracy_base）：{val_accuracy_base:.4f}")
+    print(f"  Baseline validation positive F1 (val_f1_base): {val_f1_base:.4f}")
+    print(f"  Baseline validation accuracy (val_accuracy_base): {val_accuracy_base:.4f}")
 
-
-    print("\n[LLM] 正在加载本地模型（首次运行需下载权重）...")
+    print("\n[LLM] Loading the local model (the first run may download weights)...")
     client = LocalLLMClient(llm_cfg)
     skill = FeatureSkill(
         client=client,
@@ -2691,10 +2413,6 @@ def run_full(args: argparse.Namespace) -> None:
         min_train_corr=fe_cfg.get("min_train_corr", 0.02),
         corr_redundancy_threshold=fe_cfg.get("corr_redundancy_threshold", 0.85),
     )
-
-
-
-
 
     cumulative_cols: list[str] = []
 
@@ -2709,7 +2427,6 @@ def run_full(args: argparse.Namespace) -> None:
     all_iteration_logs: list[IterationLog] = []
     outer_loop_logs: list[dict] = []
 
-
     ms_cfg = cfg.get("model_save", {})
     _best_metric_key = _normalize_best_metric(ms_cfg.get("best_metric", "val_roc_auc"))
     _best_interim_model   = None
@@ -2720,10 +2437,9 @@ def run_full(args: argparse.Namespace) -> None:
     for outer_round in range(1, max_outer_rounds + 1):
         outer_sep = "═" * 60
         print(f"\n{outer_sep}")
-        print(f"  外层循环第 {outer_round}/{max_outer_rounds} 轮")
-        print(f"  当前累积特征数：{len(cumulative_cols)}")
+        print(f"  Outer round {outer_round}/{max_outer_rounds}")
+        print(f"  Current cumulative feature count: {len(cumulative_cols)}")
         print(f"{outer_sep}")
-
 
         skill.reset()
         context_hint = ""
@@ -2737,13 +2453,11 @@ def run_full(args: argparse.Namespace) -> None:
 
         inner_logs_this_outer: list[IterationLog] = []
 
-
         for round_num in range(1, max_rounds + 1):
             inner_sep = "-" * 50
             print(f"\n{inner_sep}")
-            print(f"  外层 {outer_round} | 内层第 {round_num}/{max_rounds} 轮")
+            print(f"  Outer {outer_round} | inner round {round_num}/{max_rounds}")
             print(inner_sep)
-
 
             proposals = skill.propose(
                 available_cols=split.available_cols,
@@ -2754,7 +2468,7 @@ def run_full(args: argparse.Namespace) -> None:
             )
 
             if not proposals:
-                print("  [警告] LLM 未返回任何提案。")
+                print("  [Warning] The LLM returned no proposals.")
                 if early_stop:
                     log = IterationLog(
                         outer_round=outer_round,
@@ -2767,16 +2481,14 @@ def run_full(args: argparse.Namespace) -> None:
                     )
                     inner_logs_this_outer.append(log)
                     break
-                print("  [早停已关闭] 跳过本轮，继续迭代。")
+                print("  [Early stopping disabled] Skipping this round and continuing.")
                 continue
-
-
 
             _allow_recursive = cfg.get("feature_skill", {}).get("allow_recursive_features", True)
             prior_train = recompute_prior_features(split.X_train_raw, cumulative_cols, proposal_registry)
             prior_val   = recompute_prior_features(split.X_val_raw,   cumulative_cols, proposal_registry)
             prior_test  = recompute_prior_features(split.X_test_raw,  cumulative_cols, proposal_registry)
-            print(f"[执行] 在训练集、验证集、测试集上执行第 {round_num} 轮特征表达式...")
+            print(f"[Execution] Running round-{round_num} expressions on train, validation, and test sets...")
             new_train_raw = skill.execute(split.X_train_raw, proposals, prior_features=prior_train,
                                           allow_recursive_features=_allow_recursive)
             new_val_raw   = skill.execute(split.X_val_raw,   proposals, prior_features=prior_val,
@@ -2786,7 +2498,7 @@ def run_full(args: argparse.Namespace) -> None:
 
             executable_names = list(dict.fromkeys(p.name for p in proposals if p.executable))
             if not executable_names:
-                print("  [警告] 所有提案表达式执行失败。")
+                print("  [Warning] All proposed expressions failed to execute.")
                 if early_stop:
                     log = IterationLog(
                         outer_round=outer_round,
@@ -2799,9 +2511,8 @@ def run_full(args: argparse.Namespace) -> None:
                     )
                     inner_logs_this_outer.append(log)
                     break
-                print("  [早停已关闭] 跳过本轮，继续迭代。")
+                print("  [Early stopping disabled] Skipping this round and continuing.")
                 continue
-
 
             new_train_df = pd.DataFrame(
                 {name: new_train_raw[name] for name in executable_names}
@@ -2825,7 +2536,6 @@ def run_full(args: argparse.Namespace) -> None:
                 new_scaler.transform(new_test_df), columns=executable_names
             )
 
-
             for _i, _name in enumerate(executable_names):
                 all_new_train_s[_name] = new_train_s[_name].reset_index(drop=True)
                 all_new_val_s[_name]   = new_val_s[_name].reset_index(drop=True)
@@ -2843,7 +2553,6 @@ def run_full(args: argparse.Namespace) -> None:
                 proposal_registry[_name]["scaler_mean"] = float(new_scaler.mean_[_i])
                 proposal_registry[_name]["scaler_std"]  = float(new_scaler.scale_[_i])
 
-
             cumulative_cols = _unique_preserve_order(cumulative_cols)
             _new_only_names = [n for n in executable_names if n not in set(cumulative_cols)]
             _cand_parts = [X_train_s[F_base].reset_index(drop=True)]
@@ -2858,8 +2567,8 @@ def run_full(args: argparse.Namespace) -> None:
             candidate_train_df = _concat_unique_columns(_cand_parts)
 
             print(
-                f"\n[大筛] 外层{outer_round}/内层{round_num}："
-                f"全局特征集（{len(cumulative_cols)} 累积 + {len(_new_only_names)} 新候选）..."
+                f"\n[Screening] Outer {outer_round} / inner {round_num}: "
+                f"global feature set ({len(cumulative_cols)} cumulative + {len(_new_only_names)} new candidates)..."
             )
             _fs    = cfg.get("feature_selection", {})
             _l1_cw = ci_cfg.get("l1_class_weight", "balanced")
@@ -2883,7 +2592,6 @@ def run_full(args: argparse.Namespace) -> None:
                 l1_class_weight=_l1_cw,
             )
 
-
             _base_policy = _normalize_base_redundancy_policy(_fs.get("base_redundancy_policy", "joint_filter"))
             base_kept_cols, new_cumulative_proposal = _resolve_base_redundancy(
                 policy=_base_policy,
@@ -2903,10 +2611,9 @@ def run_full(args: argparse.Namespace) -> None:
                         p.accepted = False
                         p.reject_reason = "select_features_rejected"
 
-
             round_new = [c for c in new_cumulative_proposal if c not in set(cumulative_cols)]
             cumulative_cols = new_cumulative_proposal
-            print(f"  → 大筛完成，新增 {len(round_new)} 个，累积共 {len(cumulative_cols)} 个。")
+            print(f"  Screening complete: added {len(round_new)}; {len(cumulative_cols)} cumulative.")
 
             stopped_reason = "max_rounds" if round_num == max_rounds else ""
             log = IterationLog(
@@ -2928,12 +2635,10 @@ def run_full(args: argparse.Namespace) -> None:
             )
 
             if stopped_reason:
-                print(f"\n  [内层停止] {stopped_reason}")
+                print(f"\n  [Inner-loop stop] {stopped_reason}")
                 break
 
-
         all_iteration_logs.extend(inner_logs_this_outer)
-
 
         if cumulative_cols:
             _X_train_aug = _concat_unique_columns(
@@ -2945,7 +2650,7 @@ def run_full(args: argparse.Namespace) -> None:
                  pd.DataFrame({c: all_new_val_s[c] for c in cumulative_cols})],
             )
             _interim_cols = _unique_preserve_order(base_kept_cols + cumulative_cols)
-            print(f"\n[外层 {outer_round}] 训练中间 LR 模型（{len(_interim_cols)} 个特征）...")
+            print(f"\n[Outer {outer_round}] Training interim LR model ({len(_interim_cols)} features)...")
             interim_model, _ = init_lr_model(
                 device=device, class_weight=best_cw,
                 max_iter=model_cfg.get("max_iter", 1000),
@@ -2979,13 +2684,12 @@ def run_full(args: argparse.Namespace) -> None:
                 (_val_probs_int_f >= best_threshold).astype(int),
             ))
             print(
-                f"  中间模型 验证集 ROC-AUC = {val_auc_interim:.4f}"
-                f"（基线 {val_auc_base:.4f}，增益 {val_auc_interim - val_auc_base:+.4f}）"
+                f"  Interim validation ROC-AUC = {val_auc_interim:.4f}"
+                f" (baseline {val_auc_base:.4f}, gain {val_auc_interim - val_auc_base:+.4f})"
             )
-            print(f"  中间模型 验证集 PR-AUC  = {val_pr_auc_interim:.4f}")
-            print(f"  中间模型 验证集 正类F1   = {val_f1_interim:.4f}")
-            print(f"  中间模型 验证集 Accuracy = {val_accuracy_interim:.4f}")
-
+            print(f"  Interim validation PR-AUC = {val_pr_auc_interim:.4f}")
+            print(f"  Interim validation positive F1 = {val_f1_interim:.4f}")
+            print(f"  Interim validation accuracy = {val_accuracy_interim:.4f}")
 
             _cmp_val = _best_metric_value(
                 _best_metric_key,
@@ -2999,7 +2703,6 @@ def run_full(args: argparse.Namespace) -> None:
                 _best_interim_model = interim_model
                 _best_interim_cols  = list(_interim_cols)
                 _best_interim_round = outer_round
-
 
             feature_stats = _compute_feature_stats(
                 model=interim_model,
@@ -3017,11 +2720,10 @@ def run_full(args: argparse.Namespace) -> None:
                 top_k=10,
             )
 
-
             if outer_round < max_outer_rounds:
                 print(
-                    f"\n[外层 {outer_round}] LLM 特征剪枝"
-                    f"（{len(cumulative_cols)} 个候选特征）..."
+                    f"\n[Outer {outer_round}] LLM feature pruning "
+                    f"({len(cumulative_cols)} candidate features)..."
                 )
                 pruning_prompt = _build_pruning_prompt(
                     feature_stats=feature_stats,
@@ -3045,15 +2747,14 @@ def run_full(args: argparse.Namespace) -> None:
                 pruned_features = [c for c in cumulative_cols if c not in set(kept_features)]
                 cumulative_cols = kept_features
 
-
                 for _pruned in pruned_features:
                     all_new_train_s.pop(_pruned, None)
                     all_new_val_s.pop(_pruned, None)
                     all_new_test_s.pop(_pruned, None)
 
-                print(f"  → 保留 {len(kept_features)} 个，删除 {len(pruned_features)} 个")
+                print(f"  Retained {len(kept_features)}; removed {len(pruned_features)}")
                 if pruned_features:
-                    print(f"    被删除：{pruned_features}")
+                    print(f"    Removed: {pruned_features}")
                     for _pf, _pr in prune_reasons.items():
                         print(f"      {_pf}：{_pr}")
             else:
@@ -3062,7 +2763,7 @@ def run_full(args: argparse.Namespace) -> None:
                 kept_features = list(cumulative_cols)
                 pruned_features = []
                 prune_reasons = {}
-                print(f"\n[外层 {outer_round}] 最后一轮，跳过 LLM 剪枝，进入最终评估。")
+                print(f"\n[Outer {outer_round}] Final round; skipping LLM pruning and starting final evaluation.")
 
             outer_loop_logs.append({
                 "outer_round":               outer_round,
@@ -3104,18 +2805,16 @@ def run_full(args: argparse.Namespace) -> None:
                 "prune_reasons":             {},
             })
 
-
         if outer_round >= max_outer_rounds:
-            print(f"\n[外层循环] 达到最大外层轮数 {max_outer_rounds}，进入最终评估。")
+            print(f"\n[Outer loop] Reached {max_outer_rounds} rounds; starting final evaluation.")
             break
-
 
     print(f"\n{'=' * 60}")
     print(
-        f"  双层循环结束：外层 {len(outer_loop_logs)} 轮，"
-        f"内层合计 {len(all_iteration_logs)} 轮"
+        f"  Nested loop completed: {len(outer_loop_logs)} outer rounds, "
+        f"{len(all_iteration_logs)} total inner rounds"
     )
-    print(f"  最终累积新特征：{len(cumulative_cols)} 个")
+    print(f"  Final cumulative new features: {len(cumulative_cols)}")
 
     if cumulative_cols:
 
@@ -3150,22 +2849,19 @@ def run_full(args: argparse.Namespace) -> None:
         final_model.fit(X_train_os_aug_final, y_train_os_aug_final)
         X_val_final = X_val_aug
     else:
-        print("  [注意] 无新特征被接纳，回退至基线模型。")
+        print("  [Note] No new features were accepted; falling back to the baseline model.")
         final_cols   = F_base
         final_model  = base_model
         X_test_final = X_test_s
         X_val_final  = X_val_s
 
-
-    print(f"  [阈值] 使用基线模型确定的固定阈值 {best_threshold:.4f}")
-
+    print(f"  [Threshold] Using baseline-model threshold {best_threshold:.4f}")
 
     test_results = evaluate_lr(
         final_model, X_test_final, split.y_test, final_cols,
         "测试集", threshold=best_threshold,
     )
     print_lr_report(test_results, experiment_name="trail")
-
 
     stop_reason = all_iteration_logs[-1].stopped_reason if all_iteration_logs else "no_loop"
 
@@ -3193,7 +2889,6 @@ def run_full(args: argparse.Namespace) -> None:
     }
     save_results_json(test_results, os.path.join(output_dir, "test_results_final.json"), metadata)
 
-
     logs_dir = os.path.join(output_dir, "logs")
     os.makedirs(logs_dir, exist_ok=True)
 
@@ -3217,11 +2912,9 @@ def run_full(args: argparse.Namespace) -> None:
         test_results["probabilities"], best_threshold, _sample_indices,
     )
 
-
     if ms_cfg.get("enabled", True):
         models_dir = os.path.join(output_dir, "models")
         os.makedirs(models_dir, exist_ok=True)
-
 
         final_pkl = os.path.join(models_dir, "final_model.pkl")
         _save_model_pkl(final_model, final_pkl)
@@ -3243,7 +2936,6 @@ def run_full(args: argparse.Namespace) -> None:
         with open(os.path.join(models_dir, "final_model_info.json"), "w", encoding="utf-8") as f:
             json.dump(final_info, f, ensure_ascii=False, indent=2)
 
-
         _run_full_best_test_results: dict | None = None
         if _best_interim_model is not None:
             best_pkl = os.path.join(models_dir, "best_model.pkl")
@@ -3254,7 +2946,6 @@ def run_full(args: argparse.Namespace) -> None:
             best_eval_fields = {}
             try:
                 _best_new_cols = [c for c in _best_interim_cols if c not in X_test_s.columns]
-
 
                 _best_existing_test = {
                     c: all_new_test_s[c].reset_index(drop=True)
@@ -3270,8 +2961,8 @@ def run_full(args: argparse.Namespace) -> None:
                     _still_missing = [c for c in _best_missing_test if c not in _rebuilt]
                     if _still_missing:
                         print(
-                            f"  [警告] best_model 有 {len(_still_missing)} 个测试特征无法重建"
-                            f"（无 expression）：{_still_missing}"
+                            f"  [Warning] best_model has {len(_still_missing)} test features that could not be rebuilt"
+                            f" (no expression)：{_still_missing}"
                         )
                 _best_cum_test_df = (
                     pd.DataFrame({c: _best_existing_test[c] for c in _best_new_cols if c in _best_existing_test})
@@ -3319,15 +3010,14 @@ def run_full(args: argparse.Namespace) -> None:
             }
             with open(os.path.join(models_dir, "best_model_info.json"), "w", encoding="utf-8") as f:
                 json.dump(best_info, f, ensure_ascii=False, indent=2)
-            print(f"\n[模型保存] 最优外层轮次：第 {_best_interim_round} 轮"
+            print(f"\n[Model saving] Best outer round: {_best_interim_round}"
                   f"（{_best_metric_key} = {_best_interim_val:.4f}）"
-                  + ("  ← 与 final_model 相同" if is_same else ""))
+                  + ("  ← same as final_model" if is_same else ""))
             print(f"  final_model → {final_pkl}")
             print(f"  best_model  → {best_pkl}")
         else:
-            print(f"\n[模型保存] 无中间模型（无累积特征），仅保存 final_model。")
+            print("\n[Model saving] No interim model (no cumulative features); saving final_model only.")
             print(f"  final_model → {final_pkl}")
-
 
         _rf_state = {
             "val_base":        val_auc_base,
@@ -3374,11 +3064,11 @@ def run_full(args: argparse.Namespace) -> None:
     print(
         f"  TRAIL completed. Test ROC-AUC = {test_results['auc']:.4f}  "
         f"PR-AUC = {test_results['pr_auc']:.4f}  "
-        f"正类 F1 = {test_results['pos_f1']:.4f}"
+        f"positive F1 = {test_results['pos_f1']:.4f}"
     )
-    print(f"  外层 {len(outer_loop_logs)} 轮；内层合计 {len(all_iteration_logs)} 轮")
-    print(f"  最终累积新特征：{cumulative_cols}")
-    print(f"  结果已保存至：{output_dir}")
+    print(f"  Outer rounds: {len(outer_loop_logs)}; total inner rounds: {len(all_iteration_logs)}")
+    print(f"  Final cumulative new features: {cumulative_cols}")
+    print(f"  Results saved to: {output_dir}")
     print(f"{'=' * 60}")
 
 
@@ -3392,10 +3082,6 @@ def _build_aug(
     cumulative_cols: list[str],
 ) -> pd.DataFrame:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
 
     if not new_parts:
         return X_base.reset_index(drop=True)
@@ -3577,20 +3263,18 @@ def _save_analyst_input(
             "iteration_summary": iteration_summary,
         }
 
-
         os.makedirs(state_dir, exist_ok=True)
         input_path = os.path.join(state_dir, "analyst_input.json")
         with open(input_path, "w", encoding="utf-8") as f:
             json.dump(analyst_input, f, ensure_ascii=False, indent=2)
 
-
         analysis_dir = os.path.join(output_dir, "analysis")
         os.makedirs(analysis_dir, exist_ok=True)
         shutil.copy2(input_path, os.path.join(analysis_dir, "analyst_input.json"))
-        print(f"  [分析者] 输入数据已保存：{input_path}")
+        print(f"  [Analyst] Input data saved: {input_path}")
 
     except Exception as exc:
-        print(f"  [分析者] 警告：analyst_input.json 保存失败 — {exc}")
+        print(f"  [Analyst] Warning: failed to save analyst_input.json: {exc}")
 
 
 def _build_analyst_prompt(analyst_input: dict, model_type: str = "final") -> str:
@@ -3717,8 +3401,7 @@ def _run_analyst_core(
         "structured Markdown report in English. Be evidence-based and concise."
     )
 
-
-    print("  [分析者] 正在生成 final model 分析报告...")
+    print("  [Analyst] Generating final-model analysis report...")
     final_prompt = _build_analyst_prompt(analyst_input, model_type="final")
     try:
         final_report = client.chat(final_prompt, system_message=sys_msg, enable_thinking=enable_thinking)
@@ -3728,14 +3411,13 @@ def _run_analyst_core(
     with open(os.path.join(analysis_dir, "analyst_report_final.md"), "w", encoding="utf-8") as f:
         f.write(final_report)
 
-
     is_same = analyst_input.get("models", {}).get("best", {}).get("is_same_as_final", True)
     if is_same:
 
         best_report = final_report
-        print("  [分析者] best_model 与 final_model 相同，复用 final 完整报告。")
+        print("  [Analyst] best_model equals final_model; reusing the full final report.")
     else:
-        print("  [分析者] 正在生成 best model 分析报告...")
+        print("  [Analyst] Generating best-model analysis report...")
         best_prompt = _build_analyst_prompt(analyst_input, model_type="best")
         try:
             best_report = client.chat(best_prompt, system_message=sys_msg, enable_thinking=enable_thinking)
@@ -3744,7 +3426,6 @@ def _run_analyst_core(
 
     with open(os.path.join(analysis_dir, "analyst_report_best.md"), "w", encoding="utf-8") as f:
         f.write(best_report)
-
 
     meta = {
         "llm_model":             llm_model_name,
@@ -3756,7 +3437,7 @@ def _run_analyst_core(
     with open(os.path.join(analysis_dir, "analyst_meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
 
-    print(f"  [分析者] 报告已保存至：{analysis_dir}")
+    print(f"  [Analyst] Reports saved to: {analysis_dir}")
 
 
 def _rebuild_pruned_test_cols(
@@ -3766,26 +3447,14 @@ def _rebuild_pruned_test_cols(
 ) -> dict[str, pd.Series]:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
     if not missing_cols:
         return {}
-
-
 
     all_feats = list(proposal_registry.keys())
     try:
         raw_vals = recompute_prior_features(X_test_raw, all_feats, proposal_registry)
     except Exception as e:
-        print(f"  [警告] 递归重建前序特征失败：{e}")
+        print(f"  [Warning] Failed to rebuild prerequisite features recursively: {e}")
         raw_vals = {}
 
     reconstructed: dict[str, pd.Series] = {}
@@ -3794,7 +3463,7 @@ def _rebuild_pruned_test_cols(
         if not info:
             continue
         if col not in raw_vals:
-            print(f"  [警告] 无法重建缺失特征 {col}（依赖项缺失或表达式不可解析）")
+            print(f"  [Warning] Could not rebuild missing feature {col} (missing dependency or invalid expression)")
             continue
         val = raw_vals[col].astype(np.float64).replace([np.inf, -np.inf], np.nan).fillna(0.0)
         mean = float(info.get("scaler_mean", 0.0))
@@ -3822,13 +3491,13 @@ def _build_eval_frame_for_cols(
         frames.append(X_base_s[base_cols].reset_index(drop=True))
     if new_cols:
         if cum_test_df is None:
-            raise ValueError(f"缺少累积测试特征，无法评估特征列: {new_cols}")
+            raise ValueError(f"Cumulative test features are missing; cannot evaluate: {new_cols}")
         missing = [c for c in new_cols if c not in cum_test_df.columns]
         if missing:
-            raise ValueError(f"累积测试特征中缺少列: {missing}")
+            raise ValueError(f"Columns missing from cumulative test features: {missing}")
         frames.append(_take_existing_unique_columns(cum_test_df, new_cols)[0].reset_index(drop=True))
     if not frames:
-        raise ValueError("模型特征列为空，无法构造评估矩阵")
+        raise ValueError("Model feature columns are empty; cannot build the evaluation matrix")
     X_eval = _concat_unique_columns(frames)
     return X_eval[feature_cols]
 
@@ -3854,7 +3523,6 @@ def main() -> None:
     if args.phase == "analyst":
         run_analyst(args)
         return
-
 
     run_full(args)
 

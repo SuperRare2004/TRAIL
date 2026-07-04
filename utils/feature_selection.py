@@ -1,19 +1,6 @@
 """Implementation details are documented by the public API and repository guide."""
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 import numpy as np
 import pandas as pd
 from sklearn.feature_selection import mutual_info_classif
@@ -26,10 +13,6 @@ from sklearn.linear_model import LinearRegression, LogisticRegression
 
 def _compute_vif(X: pd.DataFrame, col: str) -> float:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
 
     other_cols = [c for c in X.columns if c != col]
     if not other_cols:
@@ -53,8 +36,6 @@ def _correlation_filter(
 ) -> list[str]:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
     feature_cols = X.columns.tolist()
 
     target_corr = X.corrwith(y.astype(np.float64)).abs()
@@ -77,10 +58,10 @@ def _correlation_filter(
 
     kept = [c for c in feature_cols if c not in to_drop]
     if to_drop:
-        print(f"\n[步骤1 相关性过滤] 阈值 {threshold}，剔除 {len(to_drop)} 个：{sorted(to_drop)}")
+        print(f"\n[Step 1: correlation] threshold={threshold}; removed {len(to_drop)}: {sorted(to_drop)}")
     else:
-        print(f"\n[步骤1 相关性过滤] 阈值 {threshold}，无特征被剔除")
-    print(f"  剩余 {len(kept)} 个特征")
+        print(f"\n[Step 1: correlation] threshold={threshold}; no features removed")
+    print(f"  Remaining features: {len(kept)}")
     return kept
 
 
@@ -96,10 +77,6 @@ def _univariate_filter(
 ) -> list[str]:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
     feature_cols = X.columns.tolist()
     mi_scores = mutual_info_classif(X, y, random_state=random_state)
 
@@ -111,12 +88,12 @@ def _univariate_filter(
             dropped.append((col, mi))
 
     if dropped:
-        print(f"\n[步骤2 显著性过滤] MI 阈值 {threshold}，剔除 {len(dropped)} 个：")
+        print(f"\n[Step 2: significance] MI threshold={threshold}; removed {len(dropped)}:")
         for col, mi in dropped:
             print(f"  {col}（MI={mi:.4f}）")
     else:
-        print(f"\n[步骤2 显著性过滤] MI 阈值 {threshold}，无特征被剔除")
-    print(f"  剩余 {len(kept)} 个特征")
+        print(f"\n[Step 2: significance] MI threshold={threshold}; no features removed")
+    print(f"  Remaining features: {len(kept)}")
     return kept
 
 
@@ -130,15 +107,6 @@ def _vif_filter(
     protected: set[str] | None = None,
 ) -> list[str]:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
-
-
-
-
 
     protected = protected or set()
     remaining = X.columns.tolist()
@@ -158,7 +126,7 @@ def _vif_filter(
             break
 
         round_num += 1
-        print(f"  [第{round_num}轮] 剔除 '{max_col}'（VIF={max_vif:.2f} > {threshold}）")
+        print(f"  [Round {round_num}] Removed '{max_col}' (VIF={max_vif:.2f} > {threshold})")
         remaining.remove(max_col)
         X_work = X_work.drop(columns=[max_col])
 
@@ -166,9 +134,9 @@ def _vif_filter(
             break
 
     if round_num == 0:
-        print(f"\n[步骤3 VIF 过滤] 阈值 {threshold}，所有特征满足要求，无特征被剔除")
+        print(f"\n[Step 3: VIF] threshold={threshold}; all features satisfy the criterion")
     else:
-        print(f"[步骤3 VIF 过滤] 阈值 {threshold}，共剔除 {round_num} 个，剩余 {len(remaining)} 个")
+        print(f"[Step 3: VIF] threshold={threshold}; removed {round_num}, remaining {len(remaining)}")
     return remaining
 
 
@@ -184,16 +152,6 @@ def _direct_llm_l1_filter(
     class_weight="balanced",
 ) -> list[str]:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
-
-
-
-
-
 
     model = LogisticRegression(
         penalty="l1",
@@ -211,10 +169,10 @@ def _direct_llm_l1_filter(
     dropped = [col for col, coef in zip(feature_cols, coefs) if coef == 0]
 
     if dropped:
-        print(f"\n[步骤4 L1 精筛] C={C}，系数为零，剔除 {len(dropped)} 个：{dropped}")
+        print(f"\n[Step 4: L1] C={C}; removed {len(dropped)} zero-coefficient features: {dropped}")
     else:
-        print(f"\n[步骤4 L1 精筛] C={C}，所有特征系数非零，无特征被剔除")
-    print(f"  剩余 {len(kept)} 个特征")
+        print(f"\n[Step 4: L1] C={C}; all coefficients are nonzero")
+    print(f"  Remaining features: {len(kept)}")
     return kept
 
 
@@ -234,76 +192,43 @@ def select_features(
 ) -> list[str]:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     print("\n" + "=" * 55)
-    print("  自动特征选择（五步流程）")
+    print("  Automatic feature selection (five-step workflow)")
     print("=" * 55)
     feature_cols = X.columns.tolist()
-
 
     seen: set = set()
     dedup: list = []
     for c in feature_cols:
         if c in seen:
-            print(f"  [警告] 跳过重复列名：'{c}'")
+            print(f"  [Warning] Skipping duplicate column name: '{c}'")
         else:
             seen.add(c)
             dedup.append(c)
     feature_cols = dedup
     X = X[feature_cols]
-    print(f"初始候选特征：{len(feature_cols)} 个")
-
-
+    print(f"Initial candidate features: {len(feature_cols)}")
 
     zero_var = [c for c in feature_cols if float(X[c].std()) == 0.0]
     if zero_var:
-        print(f"\n[步骤0 零方差剔除] 剔除 {len(zero_var)} 个：{zero_var}")
+        print(f"\n[Step 0: zero variance] Removed {len(zero_var)}: {zero_var}")
         feature_cols = [c for c in feature_cols if c not in zero_var]
     else:
-        print("\n[步骤0 零方差剔除] 无常量特征")
+        print("\n[Step 0: zero variance] No constant features")
     X = X[feature_cols]
-
 
     feature_cols = _correlation_filter(X, y, corr_threshold)
     X = X[feature_cols]
 
-
     feature_cols = _univariate_filter(X, y, mi_threshold, random_state)
     X = X[feature_cols]
 
-
-    print(f"\n[步骤3 VIF 过滤] 阈值 {vif_threshold}，开始迭代...")
+    print(f"\n[Step 3: VIF] threshold={vif_threshold}; starting iterations...")
     feature_cols = _vif_filter(X, vif_threshold)
     X = X[feature_cols]
 
-
     feature_cols = _direct_llm_l1_filter(X, y, l1_C, random_state, l1_class_weight)
 
-    print(f"\n最终入模特征（{len(feature_cols)} 个）：{feature_cols}")
+    print(f"\nFinal model features ({len(feature_cols)}): {feature_cols}")
     print("=" * 55)
     return feature_cols

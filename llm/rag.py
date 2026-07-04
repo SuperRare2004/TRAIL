@@ -1,57 +1,6 @@
 """Implementation details are documented by the public API and repository guide."""
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -70,26 +19,6 @@ from sklearn.metrics.pairwise import cosine_similarity
 class EmbeddingRetriever:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     DEFAULT_MODEL = "BAAI/bge-small-zh-v1.5"
 
     def __init__(self, model_name: str = DEFAULT_MODEL):
@@ -97,8 +26,6 @@ class EmbeddingRetriever:
         self._model      = None
         self._embeddings: Optional[np.ndarray] = None
         self._is_built   = False
-
-
 
     def _ensure_model(self) -> None:
         """Implementation details are documented by the public API and repository guide."""
@@ -108,30 +35,21 @@ class EmbeddingRetriever:
             from sentence_transformers import SentenceTransformer  # type: ignore
         except ImportError as e:
             raise ImportError(
-                "Embedding 检索后端需要 sentence-transformers 库。\n"
-                "安装命令：pip install sentence-transformers\n"
-                f"原始错误：{e}"
+                "The embedding backend requires sentence-transformers.\n"
+                "Install with:pip install sentence-transformers\n"
+                f"Original error:{e}"
             ) from e
-        print(f"  [EmbeddingRetriever] 正在加载模型：{self.model_name}")
+        print(f"  [EmbeddingRetriever] Loading model: {self.model_name}")
         self._model = SentenceTransformer(self.model_name)
-        print("  [EmbeddingRetriever] 模型加载完成")
-
-
+        print("  [EmbeddingRetriever] Model loaded")
 
     def build(self, texts: list[str]) -> None:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
         if not texts:
             return
         self._ensure_model()
-        print(f"  [EmbeddingRetriever] 正在编码 {len(texts)} 条文本块...")
+        print(f"  [EmbeddingRetriever] Encoding {len(texts)} text chunks...")
         embs = self._model.encode(
             texts,
             convert_to_numpy=True,
@@ -141,9 +59,7 @@ class EmbeddingRetriever:
         )
         self._embeddings = embs.astype(np.float32)
         self._is_built   = True
-        print(f"  [EmbeddingRetriever] 编码完成，向量维度 = {embs.shape[1]}")
-
-
+        print(f"  [EmbeddingRetriever] Encoding complete; vector dimension = {embs.shape[1]}")
 
     def get_top_indices(
         self,
@@ -154,19 +70,6 @@ class EmbeddingRetriever:
         require_positive: bool = False,
     ) -> list[int]:
         """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
-
-
-
-
-
-
-
-
 
         if not self._is_built or self._embeddings is None:
 
@@ -180,14 +83,12 @@ class EmbeddingRetriever:
             show_progress_bar=False,
         ).astype(np.float32)
 
-
         sub  = self._embeddings[row_start:row_end]
         sims = (sub @ q_emb.T).flatten()
 
         order = sims.argsort()[::-1][:top_k]
         if require_positive:
             order = [i for i in order if sims[i] > 0]
-
 
         return [int(i) + row_start for i in order]
 
@@ -200,26 +101,6 @@ class EmbeddingRetriever:
 class _BucketSpec:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     field:       str
     inner_edges: np.ndarray
     labels:      list[str]
@@ -229,38 +110,13 @@ class _BucketSpec:
 class _CatSpec:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     method: str                                  # "direct" | "one_hot" | "cyclical"
-
 
     direct_field:     Optional[str]       = None
     direct_value_map: Optional[dict]      = None
 
-
     onehot_columns: Optional[list[str]]   = None
     onehot_labels:  Optional[list[str]]   = None
-
 
     cyc_sin_col:  Optional[str]           = None
     cyc_cos_col:  Optional[str]           = None
@@ -275,32 +131,6 @@ class _CatSpec:
 class KnowledgeBase:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     _N_INTERACTION_MIN: int = 1
 
     def __init__(
@@ -311,54 +141,30 @@ class KnowledgeBase:
     ):
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
         if retrieval_method not in ("tfidf", "embedding"):
             raise ValueError(
-                f"retrieval_method 必须为 'tfidf' 或 'embedding'，收到：{retrieval_method!r}"
+                f"retrieval_method must be 'tfidf' or 'embedding'; received: {retrieval_method!r}"
             )
         self.max_features     = max_features
         self.retrieval_method = retrieval_method
         self.embedding_model  = embedding_model
 
-
         self._chunks: list[str] = []
         self._interaction_chunks: list[str] = []
         self._always_include: list[str] = []
 
-
-
-
         self._vectorizer: Optional[TfidfVectorizer] = None
         self._tfidf_matrix = None
-
 
         self._emb_retriever: Optional[EmbeddingRetriever] = None
 
         self._is_built = False
 
-
         self._global_take_rate: float = 0.05
-
-
-
-
-
-
 
         self._slice_lookup: dict[tuple[str, str, str], dict] = {}
 
-
-
-
         self._pct_arrays: dict[str, np.ndarray] = {}
-
 
         self._bucket_specs: dict[str, _BucketSpec] = {}
         self._cat_specs: dict[str, _CatSpec] = {}
@@ -383,39 +189,15 @@ class KnowledgeBase:
     ) -> None:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-        print("\n[RAG] 正在构建知识库...")
+        print("\n[RAG] Building knowledge base...")
         df = df.copy()
-
 
         for key in ("key_features", "buckets", "categoricals", "interactions"):
             if key not in rag_config:
                 raise KeyError(
-                    f"[rag_config] rag.json 的 rag_config 中缺少必要键 '{key}'。"
-                    f"请在 rag_config 节点下添加该字段。"
+                    f"[rag_config] rag.json is missing required key '{key}'. "
+                    f"Add it under the rag_config node."
                 )
-
 
         self._key_features      = rag_config["key_features"]
         self._bucket_specs      = self._build_bucket_specs(rag_config["buckets"], df)
@@ -424,16 +206,13 @@ class KnowledgeBase:
             rag_config["interactions"]
         )
 
-
         self._global_take_rate = float(df[target_col].mean()) if len(df) > 0 else 0.05
-
 
         always_stats, pool_stats = self._extract_statistics(
             df, feature_cols, target_col, field_descriptions, labels
         )
         self._always_include = always_stats
-        print(f"  ✓ 始终包含层：{len(always_stats)} 条统计摘要")
-
+        print(f"  Always-included layer: {len(always_stats)} statistical summaries")
 
         self._chunks = []
         self.add_texts(domain_knowledge)
@@ -441,24 +220,17 @@ class KnowledgeBase:
         if feature_insight:
             self.add_text(feature_insight)
         print(
-            f"  ✓ 单变量检索池：{len(domain_knowledge)} 条领域知识"
-            f" + {len(pool_stats)} 条统计片段"
+            f"  Univariate retrieval pool: {len(domain_knowledge)} knowledge chunks"
+            f" + {len(pool_stats)} statistical chunks"
         )
-
-
-
-
 
         self._interaction_chunks, self._slice_lookup = self._build_interaction_slices(
             df, target_col
         )
         print(
-            f"  ✓ 交互 slice 池：{len(self._interaction_chunks)} 个维度对，"
-            f"精准查找表共 {len(self._slice_lookup)} 个格子"
+            f"  Interaction-slice pool: {len(self._interaction_chunks)} dimension pairs, "
+            f"exact lookup table contains {len(self._slice_lookup)} cells"
         )
-
-
-
 
         self._pct_arrays = {}
         for kf in self._key_features:
@@ -467,8 +239,7 @@ class KnowledgeBase:
                 vals = df[col].dropna().values
                 if len(vals) > 0:
                     self._pct_arrays[col] = np.sort(vals.astype(np.float64))
-        print(f"  ✓ 分位数快照：{len(self._pct_arrays)} 个特征的排序数组已构建")
-
+        print(f"  Percentile snapshot: built sorted arrays for {len(self._pct_arrays)} features")
 
         if build_tfidf and (self._chunks or self._interaction_chunks):
             self._rebuild_index()
@@ -478,9 +249,9 @@ class KnowledgeBase:
                 if self.retrieval_method == "tfidf"
                 else f"Embedding（model={self.embedding_model}）"
             )
-            print(f"  ✓ {backend} 索引构建完成，检索池共 {total} 条片段")
+            print(f"  {backend} index built with {total} chunks")
         else:
-            print("  ✓ 跳过检索索引（build_tfidf=False）")
+            print("  Skipping retrieval index (build_tfidf=False)")
 
     # ──────────────────────────────────────────────────────────────────
 
@@ -489,26 +260,12 @@ class KnowledgeBase:
     def build_retrieval_query(self, row: pd.Series) -> str:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
         parts: list[str] = []
-
 
         for name in self._bucket_specs:
             lbl = self._get_bucket_label(name, row)
             if lbl:
                 parts.append(f"{name}={lbl}")
-
 
         for name in self._cat_specs:
             lbl = self._get_cat_label(name, row)
@@ -524,23 +281,6 @@ class KnowledgeBase:
     def get_sample_slice_context(self, row: pd.Series) -> str:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
         if not self._slice_lookup:
             return ""
 
@@ -552,7 +292,6 @@ class KnowledgeBase:
             b_lbl = self._get_dim_label(name_b, row)
             if not a_lbl or not b_lbl:
                 continue
-
 
             key   = (f"{name_a}×{name_b}", a_lbl, b_lbl)
             entry = self._slice_lookup.get(key)
@@ -583,26 +322,6 @@ class KnowledgeBase:
     def get_sample_percentile_context(self, row: pd.Series) -> str:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
         if not self._pct_arrays:
             return ""
 
@@ -616,7 +335,6 @@ class KnowledgeBase:
             val = float(row[col])
             if np.isnan(val):
                 continue
-
 
             idx = int(np.searchsorted(arr, val, side="right"))
             pct = max(0, min(100, int(round(idx / len(arr) * 100))))
@@ -638,10 +356,6 @@ class KnowledgeBase:
     def format_always_include(self) -> str:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
         if not self._always_include:
             return ""
         parts = ["[Data Statistics Summary (training set, for reference)]"]
@@ -650,14 +364,6 @@ class KnowledgeBase:
 
     def format_context(self, query: str, top_k: int = 3) -> str:
         """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
-
-
-
 
         chunks = self.retrieve(query, top_k)
         if not chunks:
@@ -671,17 +377,8 @@ class KnowledgeBase:
     def retrieve(self, query: str, top_k: int = 3) -> list[str]:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
         n_inter = min(self._N_INTERACTION_MIN, len(self._interaction_chunks), top_k)
         n_pool  = max(0, top_k - n_inter)
-
 
         if not self._is_built:
             return self._chunks[:n_pool] + self._interaction_chunks[:n_inter]
@@ -708,13 +405,11 @@ class KnowledgeBase:
 
         q_vec = self._vectorizer.transform([query])
 
-
         pool_result: list[str] = []
         if n_pool > 0 and n_pool_total > 0:
             sims    = cosine_similarity(q_vec, self._tfidf_matrix[:n_pool_total]).flatten()
             top_idx = sims.argsort()[::-1][:n_pool]
             pool_result = [self._chunks[i] for i in top_idx if sims[i] > 0]
-
 
         inter_result: list[str] = []
         if n_inter > 0 and self._interaction_chunks:
@@ -739,7 +434,6 @@ class KnowledgeBase:
         retriever = self._emb_retriever
         assert retriever is not None
 
-
         pool_result: list[str] = []
         if n_pool > 0 and n_pool_total > 0:
             idx_list = retriever.get_top_indices(
@@ -747,7 +441,6 @@ class KnowledgeBase:
                 top_k=n_pool, require_positive=True,
             )
             pool_result = [self._chunks[i] for i in idx_list]
-
 
         inter_result: list[str] = []
         if n_inter > 0 and self._interaction_chunks:
@@ -783,14 +476,6 @@ class KnowledgeBase:
     def _rebuild_index(self) -> None:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
         all_chunks = self._chunks + self._interaction_chunks
         if not all_chunks:
             return
@@ -803,11 +488,10 @@ class KnowledgeBase:
                 return
             except ImportError as e:
                 print(
-                    f"\n  [警告] Embedding 后端初始化失败，自动降级为 TF-IDF。\n"
-                    f"  原因：{e}\n"
+                    f"\n  [Warning] Embedding backend initialization failed; falling back to TF-IDF.\n"
+                    f"  Reason: {e}\n"
                 )
                 self.retrieval_method = "tfidf"
-
 
         self._vectorizer   = TfidfVectorizer(max_features=self.max_features)
         self._tfidf_matrix = self._vectorizer.fit_transform(all_chunks)
@@ -824,37 +508,16 @@ class KnowledgeBase:
     ) -> dict[str, _BucketSpec]:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
         specs: dict[str, _BucketSpec] = {}
 
         for name, cfg in buckets_cfg.items():
             field  = cfg["field"]
             method = cfg.get("method", "quantile")
 
-
             if field not in df.columns:
                 raise ValueError(
-                    f"[rag_config.buckets.{name}] 字段 '{field}' 不在 DataFrame 中。\n"
-                    f"  可用列：{sorted(df.columns.tolist())}"
+                    f"[rag_config.buckets.{name}] field '{field}' is not in the DataFrame.\n"
+                    f"  Available columns: {sorted(df.columns.tolist())}"
                 )
 
             if method == "quantile":
@@ -882,16 +545,15 @@ class KnowledgeBase:
 
             else:
                 raise ValueError(
-                    f"[rag_config.buckets.{name}] 未知 method '{method}'。"
-                    f"请使用 'quantile' 或 'fixed'。"
+                    f"[rag_config.buckets.{name}] unknown method '{method}'. "
+                    f"Use 'quantile' or 'fixed'."
                 )
-
 
             expected = len(inner_edges) + 1
             if len(labels) != expected:
                 raise ValueError(
-                    f"[rag_config.buckets.{name}] 标签数量应为 {expected}"
-                    f"（{len(inner_edges)} 个内部边界 + 1），实际为 {len(labels)}。"
+                    f"[rag_config.buckets.{name}] label count must be {expected}"
+                    f"（{len(inner_edges)} internal boundaries + 1); received {len(labels)}。"
                 )
 
             specs[name] = _BucketSpec(
@@ -913,14 +575,6 @@ class KnowledgeBase:
     ) -> dict[str, _CatSpec]:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
         specs: dict[str, _CatSpec] = {}
 
         for name, cfg in cats_cfg.items():
@@ -930,8 +584,8 @@ class KnowledgeBase:
                 field = cfg["field"]
                 if field not in df.columns:
                     raise ValueError(
-                        f"[rag_config.categoricals.{name}] 字段 '{field}' 不在 DataFrame 中。\n"
-                        f"  可用列：{sorted(df.columns.tolist())}"
+                        f"[rag_config.categoricals.{name}] field '{field}' is not in the DataFrame.\n"
+                        f"  Available columns: {sorted(df.columns.tolist())}"
                     )
                 specs[name] = _CatSpec(
                     method="direct",
@@ -946,8 +600,8 @@ class KnowledgeBase:
                 missing = [c for c in columns if c not in df.columns]
                 if missing:
                     raise ValueError(
-                        f"[rag_config.categoricals.{name}] one_hot 列不在 DataFrame 中：{missing}\n"
-                        f"  可用列：{sorted(df.columns.tolist())}"
+                        f"[rag_config.categoricals.{name}] one_hot columns are not in the DataFrame: {missing}\n"
+                        f"  Available columns: {sorted(df.columns.tolist())}"
                     )
                 specs[name] = _CatSpec(
                     method="one_hot",
@@ -961,16 +615,16 @@ class KnowledgeBase:
                 for col in (sin_col, cos_col):
                     if col not in df.columns:
                         raise ValueError(
-                            f"[rag_config.categoricals.{name}] cyclical 列 '{col}' 不在 DataFrame 中。\n"
-                            f"  可用列：{sorted(df.columns.tolist())}"
+                            f"[rag_config.categoricals.{name}] cyclical column '{col}' is not in the DataFrame.\n"
+                            f"  Available columns: {sorted(df.columns.tolist())}"
                         )
 
                 parsed_bins = []
                 for entry in cfg["bins"]:
                     if len(entry) != 3:
                         raise ValueError(
-                            f"[rag_config.categoricals.{name}] bins 中每条必须为 [lo, hi, label]，"
-                            f"实际收到：{entry}"
+                            f"[rag_config.categoricals.{name}] each bins entry must be [lo, hi, label]; "
+                            f"received: {entry}"
                         )
                     parsed_bins.append((int(entry[0]), int(entry[1]), str(entry[2])))
                 specs[name] = _CatSpec(
@@ -983,8 +637,8 @@ class KnowledgeBase:
 
             else:
                 raise ValueError(
-                    f"[rag_config.categoricals.{name}] 未知 method '{method}'。"
-                    f"请使用 'direct'、'one_hot' 或 'cyclical'。"
+                    f"[rag_config.categoricals.{name}] unknown method '{method}'. "
+                    f"Use 'direct', 'one_hot', or 'cyclical'."
                 )
 
         return specs
@@ -999,24 +653,20 @@ class KnowledgeBase:
     ) -> list[tuple[str, str]]:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
         known = set(self._bucket_specs) | set(self._cat_specs)
         specs: list[tuple[str, str]] = []
 
         for entry in interactions_cfg:
             if len(entry) != 2:
                 raise ValueError(
-                    f"[rag_config.interactions] 每条必须为 [name_a, name_b]，收到：{entry}"
+                    f"[rag_config.interactions] each entry must be [name_a, name_b]; received: {entry}"
                 )
             a, b = str(entry[0]), str(entry[1])
             for dim in (a, b):
                 if dim not in known:
                     raise ValueError(
-                        f"[rag_config.interactions] 维度 '{dim}' 未在 buckets 或 categoricals 中定义。\n"
-                        f"  已知维度：{sorted(known)}"
+                        f"[rag_config.interactions] dimension '{dim}' is not defined in buckets or categoricals.\n"
+                        f"  Known dimensions: {sorted(known)}"
                     )
             specs.append((a, b))
 
@@ -1029,11 +679,6 @@ class KnowledgeBase:
     def _get_dim_label(self, name: str, row: pd.Series) -> str:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
         if name in self._bucket_specs:
             return self._get_bucket_label(name, row)
         if name in self._cat_specs:
@@ -1042,12 +687,6 @@ class KnowledgeBase:
 
     def _get_bucket_label(self, name: str, row: pd.Series) -> str:
         """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
-
 
         spec = self._bucket_specs[name]
         if spec.field not in row.index:
@@ -1061,10 +700,6 @@ class KnowledgeBase:
 
     def _get_cat_label(self, name: str, row: pd.Series) -> str:
         """Implementation details are documented by the public API and repository guide."""
-
-
-
-
 
         spec = self._cat_specs[name]
 
@@ -1109,9 +744,6 @@ class KnowledgeBase:
     def _assign_dim_col(self, df: pd.DataFrame, name: str) -> pd.Series:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
         if name in self._bucket_specs:
             return self._assign_bucket_col(df, name)
         if name in self._cat_specs:
@@ -1120,10 +752,6 @@ class KnowledgeBase:
 
     def _assign_bucket_col(self, df: pd.DataFrame, name: str) -> pd.Series:
         """Implementation details are documented by the public API and repository guide."""
-
-
-
-
 
         spec     = self._bucket_specs[name]
         if spec.field not in df.columns:
@@ -1141,12 +769,6 @@ class KnowledgeBase:
 
     def _assign_cat_col(self, df: pd.DataFrame, name: str) -> pd.Series:
         """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
-
 
         spec = self._cat_specs[name]
 
@@ -1196,33 +818,11 @@ class KnowledgeBase:
     ) -> tuple[list[str], dict[tuple[str, str, str], dict]]:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
         global_rate = self._global_take_rate
         min_n       = max(50, int(len(df) * 0.003))
         min_dev     = 0.005
 
         df = df.copy()
-
 
         for name in list(self._bucket_specs) + list(self._cat_specs):
             df[f"_dim_{name}"] = self._assign_dim_col(df, name)
@@ -1234,12 +834,10 @@ class KnowledgeBase:
             col_a = f"_dim_{name_a}"
             col_b = f"_dim_{name_b}"
 
-
             if col_a not in df.columns or col_b not in df.columns:
                 continue
             if not df[col_a].notna().any() or not df[col_b].notna().any():
                 continue
-
 
             interaction_key = f"{name_a}×{name_b}"
             title = (
@@ -1282,23 +880,6 @@ class KnowledgeBase:
     ) -> tuple[str, dict[tuple[str, str, str], dict]]:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
         grp = (
             df.groupby([col_a, col_b], observed=True)[target_col]
             .agg(["mean", "count"])
@@ -1307,13 +888,11 @@ class KnowledgeBase:
         grp.columns = [col_a, col_b, "rate", "n"]
         grp = grp.dropna(subset=["rate"])
 
-
         entries: dict[tuple[str, str, str], dict] = {}
         for _, r in grp.iterrows():
             if int(r["n"]) >= min_n:
                 key = (interaction_key, str(r[col_a]), str(r[col_b]))
                 entries[key] = {"rate": float(r["rate"]), "n": int(r["n"])}
-
 
         sig = grp[
             (grp["n"] >= min_n) &
@@ -1323,7 +902,6 @@ class KnowledgeBase:
         if sig.empty:
 
             return "", entries
-
 
         sig["abs_dev"] = (sig["rate"] - global_rate).abs()
         sig = sig.sort_values("abs_dev", ascending=False).head(8)
@@ -1356,22 +934,6 @@ class KnowledgeBase:
     ) -> tuple[list[str], list[str]]:
         """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
         always: list[str] = []
         pool:   list[str] = []
         _lbl     = labels or {}
@@ -1385,7 +947,6 @@ class KnowledgeBase:
         take_rate = n_pos / total if total > 0 else 0.0
         ratio     = int(round(n_neg / max(n_pos, 1)))
 
-
         always.append(
             f"Training set: {total:,} {rec_unit}s, overall {pos_lbl} rate {take_rate:.2%}"
             f" ({pos_lbl}: {n_pos:,}, {neg_lbl}: {n_neg:,}, "
@@ -1393,8 +954,6 @@ class KnowledgeBase:
             f"Use '{neg_lbl}' as the default baseline; only raise the probability "
             f"when features show a clear {pos_lbl} signal."
         )
-
-
 
         comparisons: list[str] = []
         for kf in self._key_features:
@@ -1417,8 +976,6 @@ class KnowledgeBase:
                 + "\n".join(comparisons)
             )
 
-
-
         for cat_name in self._cat_specs:
             col_labels = self._assign_cat_col(df, cat_name)
             if col_labels.isna().all():
@@ -1438,8 +995,6 @@ class KnowledgeBase:
                     f"Positive rate by {cat_name} (training set):\n"
                     + "\n".join(rate_strs)
                 )
-
-
 
         for bucket_name, spec in self._bucket_specs.items():
             col_labels = self._assign_bucket_col(df, bucket_name)
@@ -1462,9 +1017,6 @@ class KnowledgeBase:
                     f"Positive rate by {bucket_name} (training set):\n"
                     + "\n".join(rate_strs)
                 )
-
-
-
 
         used_fields: set[str] = {kf["field"] for kf in self._key_features}
         for s in self._bucket_specs.values():

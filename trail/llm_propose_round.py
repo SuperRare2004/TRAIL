@@ -1,14 +1,6 @@
 """Implementation details are documented by the public API and repository guide."""
 
 
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 import argparse
@@ -24,23 +16,23 @@ from llm import LocalLLMClient, FeatureSkill
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="TRAIL LLM 迭代特征提案")
-    parser.add_argument("--config", required=True, help="config.yaml 路径")
-    parser.add_argument("--state-dir", required=True, help="阶段交接目录")
-    parser.add_argument("--round", type=int, required=True, help="当前迭代轮次（从 1 开始）")
+    parser = argparse.ArgumentParser(description="TRAIL iterative LLM feature proposals")
+    parser.add_argument("--config", required=True, help="Path to config.yaml")
+    parser.add_argument("--state-dir", required=True, help="Phase-state directory")
+    parser.add_argument("--round", type=int, required=True, help="Current iteration round, starting at 1")
     parser.add_argument(
         "--max-proposals",
         type=int,
         default=None,
         metavar="N",
-        help="每轮 LLM 最多提案的新特征数（覆盖 config feature_skill.max_proposals）",
+        help="Maximum new features proposed per round; overrides config feature_skill.max_proposals.",
     )
     parser.add_argument(
         "--proposal-enable-thinking",
         type=lambda x: x.lower() != "false",
         default=False,
         metavar="true|false",
-        help="提案 LLM 是否启用思考模式（Qwen3 thinking；默认 false）",
+        help="Whether the proposal LLM enables Qwen3 thinking (default: false).",
     )
     return parser.parse_args()
 
@@ -48,10 +40,9 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
 
-
     state_path = os.path.join(args.state_dir, "state.json")
     if not os.path.exists(state_path):
-        raise FileNotFoundError(f"state.json 不存在: {state_path}，请先运行 Phase init（srui310）")
+        raise FileNotFoundError(f"state.json not found: {state_path}; run Phase init first")
 
     with open(state_path, encoding="utf-8") as f:
         state = json.load(f)
@@ -68,7 +59,6 @@ def main() -> None:
     data_dir = state["data_dir"]
     field_descriptions, _, labels, _ = load_description(data_dir)
 
-
     context_hint = ""
     context_hint_path = os.path.join(args.state_dir, "context_hint.txt")
     if os.path.exists(context_hint_path):
@@ -76,14 +66,13 @@ def main() -> None:
             context_hint = f.read().strip()
 
     print("=" * 60)
-    print(f"  TRAIL Phase llm：第 {round_num} 轮 LLM 特征提案（srui310_qwen）")
-    print(f"  可用候选列：{len(available_cols)} 个")
+    print(f"  TRAIL Phase llm: LLM feature-proposal round {round_num} (srui310_qwen)")
+    print(f"  Available candidate columns: {len(available_cols)}")
     if context_hint:
-        print(f"  上轮反馈：已加载（{len(context_hint)} 字符）")
+        print(f"  Previous-round feedback loaded ({len(context_hint)} characters)")
     print("=" * 60)
 
-
-    print("\n[LLM] 正在加载本地模型（首次运行需下载权重）...")
+    print("\n[LLM] Loading the local model (the first run may download weights)...")
     client = LocalLLMClient(llm_cfg)
     _max_proposals = (
         args.max_proposals if args.max_proposals is not None
@@ -97,8 +86,7 @@ def main() -> None:
         enable_thinking=args.proposal_enable_thinking,
     )
 
-
-    print(f"\n[LLM] 发起第 {round_num} 轮特征提案...")
+    print(f"\n[LLM] Requesting feature proposals for round {round_num}...")
     proposals = skill.propose(
         available_cols=available_cols,
         field_descriptions=field_descriptions,
@@ -106,7 +94,6 @@ def main() -> None:
         context_hint=context_hint,
         round_num=round_num,
     )
-
 
     proposals_data = [
         {"name": p.name, "expression": p.expression, "reason": p.reason}
@@ -116,8 +103,8 @@ def main() -> None:
     with open(proposals_path, "w", encoding="utf-8") as f:
         json.dump(proposals_data, f, ensure_ascii=False, indent=2)
 
-    print(f"\n[Phase llm round {round_num}] 完成 ✓")
-    print(f"  共提案 {len(proposals)} 个特征，已保存到: {proposals_path}")
+    print(f"\n[Phase llm round {round_num}] Completed")
+    print(f"  Saved {len(proposals)} proposed features to: {proposals_path}")
 
 
 if __name__ == "__main__":

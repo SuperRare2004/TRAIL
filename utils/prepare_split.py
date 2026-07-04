@@ -2,16 +2,6 @@
 """Implementation details are documented by the public API and repository guide."""
 
 
-
-
-
-
-
-
-
-
-
-
 import argparse
 import os
 import sys
@@ -40,7 +30,7 @@ def main():
     val_ratio = args.val_ratio if args.val_ratio is not None else split_cfg.get("val_ratio", 0.1)
     test_ratio= args.test_ratio if args.test_ratio is not None else split_cfg.get("test_ratio", 0.1)
 
-    print(f"预计算 DataSplit: total_n={total_n}, val_ratio={val_ratio}, test_ratio={test_ratio} → {args.cache_path}")
+    print(f"Precomputing DataSplit: total_n={total_n}, val_ratio={val_ratio}, test_ratio={test_ratio} -> {args.cache_path}")
     load_and_split(
         data_dir=args.data_dir,
         total_n=total_n,
@@ -49,7 +39,7 @@ def main():
         random_state=split_cfg.get("random_state", 42),
         cache_path=args.cache_path,
     )
-    print("完成。")
+    print("Completed.")
 
 
 if __name__ == "__main__":

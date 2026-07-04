@@ -1,23 +1,6 @@
 """Implementation details are documented by the public API and repository guide."""
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 import numpy as np
@@ -34,24 +17,6 @@ def apply_oversampling(
 ) -> tuple[pd.DataFrame, pd.Series]:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     if method in (None, "none", ""):
         return X_train, y_train
 
@@ -62,12 +27,12 @@ def apply_oversampling(
     n_minority = int((y_np == 1).sum())
     n_majority = int((y_np == 0).sum())
     if n_minority == 0:
-        print("[过采样] 正类样本数为 0，跳过过采样。")
+        print("[Oversampling] Positive-class count is zero; skipping oversampling.")
         return X_train, y_train
 
     print(
-        f"[过采样] 方法={method}，采样前：正类={n_minority}，"
-        f"负类={n_majority}，比例={n_minority / len(y_np):.3f}"
+        f"[Oversampling] method={method}, before sampling: positive={n_minority}, "
+        f"negative={n_majority}, ratio={n_minority / len(y_np):.3f}"
     )
 
     try:
@@ -79,9 +44,8 @@ def apply_oversampling(
         )
     except ImportError as exc:
         raise ImportError(
-            "过采样依赖 imbalanced-learn，请安装：pip install imbalanced-learn"
+            "Oversampling requires imbalanced-learn; run: pip install imbalanced-learn"
         ) from exc
-
 
     safe_k = min(k_neighbors, max(1, n_minority - 1))
 
@@ -111,20 +75,20 @@ def apply_oversampling(
             )
         else:
             raise ValueError(
-                f"未知过采样方法：{method!r}。"
-                "可选：none, smote, borderline_smote, adasyn, random"
+                f"Unknown oversampling method: {method!r}. "
+                "Options: none, smote, borderline_smote, adasyn, random"
             )
 
         X_res_np, y_res_np = sampler.fit_resample(X_np, y_np)
     except Exception as exc:  # noqa: BLE001
-        print(f"  [警告] 过采样失败（{exc}），跳过过采样，使用原始训练集。")
+        print(f"  [Warning] Oversampling failed ({exc}); using the original training set.")
         return X_train, y_train
 
     n_pos_new = int((y_res_np == 1).sum())
     n_new     = len(y_res_np)
     print(
-        f"[过采样] 采样后：总数={n_new}，正类={n_pos_new}，"
-        f"负类={n_new - n_pos_new}，比例={n_pos_new / n_new:.3f}"
+        f"[Oversampling] after sampling: total={n_new}, positive={n_pos_new}, "
+        f"negative={n_new - n_pos_new}, ratio={n_pos_new / n_new:.3f}"
     )
 
     X_res = pd.DataFrame(X_res_np, columns=cols)

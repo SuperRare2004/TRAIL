@@ -1,10 +1,11 @@
 #!/bin/bash
-# Paper main experiment for LPMC: total_n=8000, inner_loop=2, outer_loop=2.
+# Paper main experiment: total_n=8000, inner_loop=2, outer_loop=2.
 # Runs the LR baseline, TRAIL, and Direct LLM for seeds 0, 1, 7, and 42.
 
-DATASET_NAME="LPMC"
-DATA_DIR="${TRAIL_DATA_DIR:-/home/ctj/srui/driver_behavior/data/LPMC}"
-BASE_OUTPUT_DIR="${TRAIL_OUTPUT_DIR:-/home/ctj/srui/driver_behavior/results/LPMC}"
+# Replace the placeholder paths below or set the corresponding environment variables.
+DATASET_NAME="${TRAIL_DATASET_NAME:-your_dataset}"
+DATA_DIR="${TRAIL_DATA_DIR:-/path/to/your/dataset}"
+BASE_OUTPUT_DIR="${TRAIL_OUTPUT_DIR:-/path/to/your/output}"
 
 RUN_NAME="${TRAIL_RUN_NAME:-}"
 EXPERIMENT_LABEL="${TRAIL_EXPERIMENT_LABEL:-Main experiment}"
@@ -52,8 +53,9 @@ ALLOW_RECURSIVE_FEATURES=false
 
 MAX_PARALLEL=1
 
-PYTHON_ML="${TRAIL_PYTHON_ML:-/home/ctj/miniconda3/envs/srui310/bin/python}"
-PYTHON_LLM="${TRAIL_PYTHON_LLM:-/home/ctj/miniconda3/envs/srui310_qwen/bin/python}"
+# Replace these placeholders with the Python executables from your ML and LLM environments.
+PYTHON_ML="${TRAIL_PYTHON_ML:-/path/to/your/ml/python}"
+PYTHON_LLM="${TRAIL_PYTHON_LLM:-/path/to/your/llm/python}"
 
 THRESHOLD_SEARCH=false
 THRESHOLD_FIXED=0.5
@@ -90,10 +92,19 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR" || exit 1
 
+for required_path in "$DATA_DIR" "$BASE_OUTPUT_DIR" "$PYTHON_ML" "$PYTHON_LLM"; do
+    case "$required_path" in
+        /path/to/your/*)
+            echo "[ERROR] Replace the placeholder paths at the top of $(basename "$0") or set the TRAIL_* environment variables." >&2
+            exit 1
+            ;;
+    esac
+done
+
 if [ "$#" -gt 1 ]; then
     for seed in "$@"; do
         if ! [[ "$seed" =~ ^[0-9]+$ ]]; then
-            echo "[ERROR] 随机种子必须是非负整数，收到: $seed" >&2
+            echo "[ERROR] Random seed must be a non-negative integer. Received: $seed" >&2
             exit 1
         fi
     done
@@ -101,13 +112,13 @@ if [ "$#" -gt 1 ]; then
         echo "=============================="
         echo "[INFO] $DATASET_NAME $EXPERIMENT_LABEL: SPLIT_RANDOM_STATE=$seed"
         echo "=============================="
-        bash "$SCRIPT_DIR/$(basename "$0")" "$seed" || echo "[WARN] seed=$seed 的 main experiment 失败（exit=$?），继续下一个 seed。"
+        bash "$SCRIPT_DIR/$(basename "$0")" "$seed" || echo "[WARN] seed=$seed main experiment failed (exit=$?); continuing with the next seed."
     done
     exit 0
 fi
 
 if ! [[ "$SPLIT_RANDOM_STATE" =~ ^[0-9]+$ ]]; then
-    echo "[ERROR] 随机种子必须是非负整数，收到: $SPLIT_RANDOM_STATE" >&2
+    echo "[ERROR] Random seed must be a non-negative integer. Received: $SPLIT_RANDOM_STATE" >&2
     exit 1
 fi
 
@@ -143,10 +154,10 @@ _reap_finished() {
             _JOB_PIDS=("${_JOB_PIDS[@]}")
             _JOB_TAGS=("${_JOB_TAGS[@]}")
             if [ "$rc" -ne 0 ]; then
-                log_error "子任务失败（exit=$rc）：$tag"
+                log_error "Job failed (exit=$rc): $tag"
                 _JOB_FAILED=1
             else
-                log_success "子任务完成：$tag"
+                log_success "Job completed: $tag"
             fi
             return 0
         fi
@@ -159,19 +170,19 @@ submit_job() {
     while [ "${#_JOB_PIDS[@]}" -ge "$MAX_PARALLEL" ]; do
         _reap_finished || sleep 1
     done
-    log_info "启动子任务（运行中 ${#_JOB_PIDS[@]}/$MAX_PARALLEL）：$tag"
+    log_info "Starting job (running ${#_JOB_PIDS[@]}/$MAX_PARALLEL): $tag"
     "$@" &
     _JOB_PIDS+=($!)
     _JOB_TAGS+=("$tag")
 }
 
 wait_all_jobs() {
-    log_info "等待所有子任务结束..."
+    log_info "Waiting for all jobs to finish..."
     while [ "${#_JOB_PIDS[@]}" -gt 0 ]; do
         _reap_finished || sleep 1
     done
     if [ "$_JOB_FAILED" -ne 0 ]; then
-        log_error "部分子任务失败，main experiment 已继续完成其余任务。"
+        log_error "Some jobs failed; the remaining main-experiment jobs were allowed to finish."
     fi
 }
 
@@ -222,9 +233,9 @@ _save_checkpoint() {
             --test-ratio                "$TEST_RATIO" \
             --random-state              "$SPLIT_RANDOM_STATE" \
             --analyst-enable-thinking   "$ANALYST_ENABLE_THINKING" || \
-            echo "[警告] phase analyst 失败（exit=$?），不影响后续 main experiment。"
+            echo "[WARN] Analyst phase failed (exit=$?); the main experiment will continue."
     else
-        echo "[INFO] 交通分析 Agent 已关闭（ANALYST_AGENT_ENABLED=false），跳过 phase analyst。"
+        echo "[INFO] Analyst Agent is disabled (ANALYST_AGENT_ENABLED=false); skipping the analyst phase."
     fi
 }
 
@@ -272,18 +283,18 @@ run_trail_path() {
 
         if _in_list 0 "${OUTER_LOOP_LIST[@]}"; then
             echo "=============================="
-            echo "=== 快照：outer_loop=0（纯基线）==="
+            echo "=== Snapshot: outer_loop=0 (baseline only) ==="
             echo "=============================="
             _save_checkpoint \
                 "$base_dir/outer_loop=0" \
                 "$state_dir" "$total_n" "$sample_indices"
         else
-            echo "=== outer_loop=0 不在 OUTER_LOOP_LIST 中，跳过基线快照与分析者 ==="
+            echo "=== outer_loop=0 is not in OUTER_LOOP_LIST; skipping the baseline snapshot and Analyst Agent ==="
         fi
 
         for outer in $(seq 1 "$MAX_OUTER"); do
             echo "=============================="
-            echo "=== 外层第 $outer/$MAX_OUTER 轮（inner_n=$inner_n）==="
+            echo "=== Outer round $outer/$MAX_OUTER (inner_n=$inner_n) ==="
             echo "=============================="
 
             rm -f "$state_dir/STOP"
@@ -300,7 +311,7 @@ run_trail_path() {
                         --proposal-enable-thinking  "$PROPOSAL_ENABLE_THINKING"
                 else
 
-                    echo "--- [outer=$outer, inner=$inner] Proposal Agent 已关闭，写入空提案 ---"
+                    echo "--- [outer=$outer, inner=$inner] Proposal Agent is disabled; writing an empty proposal list ---"
                     echo "[]" > "$state_dir/proposals_round_${inner}.json"
                 fi
 
@@ -331,7 +342,7 @@ run_trail_path() {
                     --feature-base-redundancy-policy "$FEATURE_BASE_REDUNDANCY_POLICY"
 
                 if [ -f "$state_dir/STOP" ]; then
-                    echo "=== [outer=$outer] 内层提前停止：$(cat "$state_dir/STOP") ==="
+                    echo "=== [outer=$outer] Inner loop stopped early: $(cat "$state_dir/STOP") ==="
                     break
                 fi
             done
@@ -359,13 +370,13 @@ run_trail_path() {
                 --feature-l1-c "$FEATURE_L1_C"
 
             if _in_list "$outer" "${OUTER_LOOP_LIST[@]}"; then
-                echo "=== 快照：outer_loop=$outer（inner_n=$inner_n）==="
+                echo "=== Snapshot: outer_loop=$outer (inner_n=$inner_n) ==="
                 echo "=== Snapshot: outer_loop=$outer (inner_n=$inner_n) ==="
                 _save_checkpoint \
                     "$base_dir/outer_loop=${outer}" \
                     "$state_dir" "$total_n" "$sample_indices"
             else
-                echo "=== outer_loop=$outer 不在 OUTER_LOOP_LIST 中，跳过快照与分析者（仍参与计算）==="
+                echo "=== outer_loop=$outer is not in OUTER_LOOP_LIST; skipping its snapshot and Analyst Agent while retaining its computation ==="
             fi
 
             if [ "$outer" -lt "$MAX_OUTER" ]; then
@@ -378,10 +389,10 @@ run_trail_path() {
                         --outer-round "$outer" \
                         --state-dir   "$state_dir"
                 else
-                    echo "=== [outer=$outer] Pruning Agent 已关闭，跳过 LLM 剪枝 ==="
+                    echo "=== [outer=$outer] Pruning Agent is disabled; skipping LLM pruning ==="
                 fi
             else
-                echo "=== 外层第 $outer 轮（最后一轮），跳过 LLM 剪枝 ==="
+                echo "=== Outer round $outer is the final round; skipping LLM pruning ==="
             fi
         done
 
@@ -418,41 +429,41 @@ run_direct_llm() {
 
 for cfg in "$CONFIG_TRAIL" "$CONFIG_DIRECT_LLM"; do
     if [ ! -f "$cfg" ]; then
-        echo "[ERROR] 配置文件不存在: $cfg" >&2; exit 1
+        echo "[ERROR] Configuration file not found: $cfg" >&2; exit 1
     fi
 done
 
 for meta_file in columns.json description.json rag.json; do
     if [ ! -f "$DATA_DIR/$meta_file" ]; then
-        log_error "数据元数据文件不存在: $DATA_DIR/$meta_file"
+        log_error "Dataset metadata file not found: $DATA_DIR/$meta_file"
         exit 1
     fi
 done
 
 log_info "=============================="
 log_info "Main experiment"
-log_info "  运行标识:     $RUN_TS"
-log_info "  输出根目录:   $BASE_OUTPUT_DIR/$RUN_TS"
-log_info "  数据加载方式: 直接读取 DATA_DIR（不预生成/保存缓存）"
-log_info "  最大并行数:   $MAX_PARALLEL"
-log_info "  划分比例:     val=${VAL_RATIO}  test=${TEST_RATIO}  train=$(echo "1 - $VAL_RATIO - $TEST_RATIO" | bc)"
-log_info "  划分随机种子: $SPLIT_RANDOM_STATE"
-log_info "  总数据量扫描: ${TOTAL_N_LIST[*]}"
-log_info "  trail 过采样: enabled=$OVERSAMPLING_ENABLED  method=$OVERSAMPLING_METHOD_ARG  k=$OVERSAMPLING_K_NEIGHBORS  strategy=$OVERSAMPLING_STRATEGY"
-log_info "  trail best模型: metric=$BEST_MODEL_METRIC"
-log_info "  trail 特征筛选: corr=$FEATURE_CORRELATION_THRESHOLD  mi=$FEATURE_MI_THRESHOLD  vif=$FEATURE_VIF_THRESHOLD  l1_C=$FEATURE_L1_C"
-log_info "  trail 冗余取舍: base_redundancy_policy=$FEATURE_BASE_REDUNDANCY_POLICY"
-log_info "  trail 内层:   inner_loop ∈ (${INNER_LOOP_LIST[*]})（每条路径独立）"
-log_info "  trail 外层:   保留快照轮次 outer_loop ∈ (${OUTER_LOOP_LIST[*]})；外层最多推进到 ${MAX_OUTER}（未列出轮次照常计算但不落盘）"
-log_info "  阈值模式:     search=$THRESHOLD_SEARCH  fixed=$THRESHOLD_FIXED"
-log_info "  Step 开关:    trail=$RUN_TRAIL  direct_llm=$RUN_DIRECT_LLM"
-log_info "  direct_llm 特征精简: enabled=$DIRECT_LLM_FEATURE_SELECTION  top_k=$DIRECT_LLM_FEATURE_TOP_K"
-log_info "  提案思考模式:   $PROPOSAL_ENABLE_THINKING"
-log_info "  分析者思考模式: $ANALYST_ENABLE_THINKING"
-log_info "  trail 消融开关: Proposal_Agent=$PROPOSAL_AGENT_ENABLED  Pruning_Agent=$PRUNING_AGENT_ENABLED  Analyst_Agent=$ANALYST_AGENT_ENABLED"
+log_info "  Run ID:     $RUN_TS"
+log_info "  Output root:   $BASE_OUTPUT_DIR/$RUN_TS"
+log_info "  Data loading: read directly from DATA_DIR (no generated or cached copy)"
+log_info "  Maximum parallel jobs:   $MAX_PARALLEL"
+log_info "  Split ratios:     val=${VAL_RATIO}  test=${TEST_RATIO}  train=$(echo "1 - $VAL_RATIO - $TEST_RATIO" | bc)"
+log_info "  Split random seed: $SPLIT_RANDOM_STATE"
+log_info "  Sample sizes: ${TOTAL_N_LIST[*]}"
+log_info "  TRAIL oversampling: enabled=$OVERSAMPLING_ENABLED  method=$OVERSAMPLING_METHOD_ARG  k=$OVERSAMPLING_K_NEIGHBORS  strategy=$OVERSAMPLING_STRATEGY"
+log_info "  TRAIL best-model metric=$BEST_MODEL_METRIC"
+log_info "  TRAIL feature selection: corr=$FEATURE_CORRELATION_THRESHOLD  mi=$FEATURE_MI_THRESHOLD  vif=$FEATURE_VIF_THRESHOLD  l1_C=$FEATURE_L1_C"
+log_info "  TRAIL redundancy policy: base_redundancy_policy=$FEATURE_BASE_REDUNDANCY_POLICY"
+log_info "  TRAIL inner loops:   inner_loop in (${INNER_LOOP_LIST[*]}) (each path runs independently)"
+log_info "  TRAIL outer loops:   snapshot rounds outer_loop in (${OUTER_LOOP_LIST[*]}); advance through ${MAX_OUTER} (unlisted rounds are computed but not saved)"
+log_info "  Threshold mode:     search=$THRESHOLD_SEARCH  fixed=$THRESHOLD_FIXED"
+log_info "  Components:    trail=$RUN_TRAIL  direct_llm=$RUN_DIRECT_LLM"
+log_info "  Direct-LLM feature selection: enabled=$DIRECT_LLM_FEATURE_SELECTION  top_k=$DIRECT_LLM_FEATURE_TOP_K"
+log_info "  Proposal thinking mode:   $PROPOSAL_ENABLE_THINKING"
+log_info "  Analyst thinking mode: $ANALYST_ENABLE_THINKING"
+log_info "  TRAIL agent switches: Proposal_Agent=$PROPOSAL_AGENT_ENABLED  Pruning_Agent=$PRUNING_AGENT_ENABLED  Analyst_Agent=$ANALYST_AGENT_ENABLED"
 log_info "=============================="
 
-log_info "阶段 0：跳过数据缓存预生成，开始提交实验任务..."
+log_info "Stage 0: skipping cache generation and submitting experiment jobs..."
 log_info "=============================="
 
 for total_n in "${TOTAL_N_LIST[@]}"; do
@@ -472,11 +483,11 @@ wait_all_jobs
 
 log_info "=============================="
 if [ "$_JOB_FAILED" -ne 0 ]; then
-    log_error "Sweep 完成（部分子任务失败，详见上方 [ERROR] 行）。"
+    log_error "Main experiment completed with failed jobs; see the [ERROR] lines above."
 else
-    log_success "全部子任务完成！"
+    log_success "All jobs completed."
 fi
-log_info "  结果根目录：$BASE_OUTPUT_DIR/$RUN_TS"
-log_info "  主日志：    $MAIN_LOG"
-log_info "  各任务日志：$LOG_DIR/step*_*_${RUN_TS}.log"
+log_info "  Result root: $BASE_OUTPUT_DIR/$RUN_TS"
+log_info "  Main log:     $MAIN_LOG"
+log_info "  Job logs: $LOG_DIR/*_${RUN_TS}.log"
 log_info "=============================="

@@ -55,68 +55,68 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=None,
         metavar="N",
-        help="总样本数（设置后按 val_ratio/test_ratio 自动计算三划分，覆盖 val_n/test_n/train_n）",
+        help="Total sample count; computes all splits from val_ratio/test_ratio and overrides val_n/test_n/train_n.",
     )
     parser.add_argument(
         "--val-ratio",
         type=float,
         default=None,
         metavar="FLOAT",
-        help="验证集比例（与 --total-n 配合使用，默认 0.1）",
+        help="Validation ratio used with --total-n (default: 0.1).",
     )
     parser.add_argument(
         "--test-ratio",
         type=float,
         default=None,
         metavar="FLOAT",
-        help="测试集比例（与 --total-n 配合使用，默认 0.1）",
+        help="Test ratio used with --total-n (default: 0.1).",
     )
     parser.add_argument(
         "--random-state",
         type=int,
         default=None,
         metavar="SEED",
-        help="数据划分随机种子（覆盖 config split.random_state）",
+        help="Data-split random seed; overrides config split.random_state.",
     )
     parser.add_argument(
         "--threshold-search",
         type=lambda x: x.lower() != "false",
         default=None,
         metavar="true|false",
-        help="是否搜索最优阈值（覆盖 config threshold_search.enabled）",
+        help="Whether to search for the optimal threshold; overrides config threshold_search.enabled.",
     )
     parser.add_argument(
         "--threshold-fixed",
         type=float,
         default=None,
         metavar="FLOAT",
-        help="threshold-search=false 时使用的固定阈值（覆盖 config threshold_search.fixed_threshold）",
+        help="Fixed threshold used when threshold-search=false; overrides config threshold_search.fixed_threshold.",
     )
     parser.add_argument(
         "--data-cache",
         default=None,
         metavar="PATH",
-        help="DataSplit 缓存文件路径（存在则跳过 parquet 读取，不存在则计算后保存）",
+        help="DataSplit cache path; load it if present, otherwise compute and save it.",
     )
     parser.add_argument(
         "--sample-indices",
         default="",
         metavar="I,J,...",
-        help="逗号分隔的测试集样本下标，例如 '0,5,100'；与 probabilities/y_true 下标对齐；留空则不保存",
+        help="Comma-separated test-sample indices aligned with probabilities/y_true; leave empty to skip saving.",
     )
     parser.add_argument(
         "--feature-selection",
         type=lambda x: x.lower() != "false",
         default=None,
         metavar="true|false",
-        help="是否开启 Prompt 特征精简（覆盖 config feature_selection.enabled）",
+        help="Whether to enable prompt feature selection; overrides config feature_selection.enabled.",
     )
     parser.add_argument(
         "--feature-top-k",
         type=int,
         default=None,
         metavar="N",
-        help="Prompt 特征精简保留的特征数（覆盖 config feature_selection.top_k）",
+        help="Number of prompt features to retain; overrides config feature_selection.top_k.",
     )
     return parser.parse_args()
 
@@ -158,14 +158,8 @@ def select_prompt_features(
 ) -> list[str]:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
-
-
     if top_k >= len(available_cols):
-        print(f"  [特征精简] top_k={top_k} ≥ 总特征数 {len(available_cols)}，跳过精简")
+        print(f"  [Feature selection] top_k={top_k} >= total features {len(available_cols)}; skipping selection")
         return available_cols
 
     X = X_train[available_cols].fillna(0)
@@ -184,8 +178,8 @@ def select_prompt_features(
     top_indices = set(np.argsort(scores)[::-1][:top_k].tolist())
     selected = [col for i, col in enumerate(available_cols) if i in top_indices]
 
-    print(f"  [特征精简] {method}: {len(available_cols)} 个特征 → 保留 top {len(selected)} 个送入 Prompt")
-    print(f"  保留特征（前5）：{selected[:5]}{'...' if len(selected) > 5 else ''}")
+    print(f"  [Feature selection] {method}: {len(available_cols)} features -> top {len(selected)} sent to the prompt")
+    print(f"  Retained features (first 5): {selected[:5]}{'...' if len(selected) > 5 else ''}")
     return selected
 
 
@@ -202,9 +196,6 @@ def build_few_shot_examples(
 ) -> list[dict]:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
     n = max(1, round(frac * len(X_train_raw)))
     X_few = X_train_raw.iloc[:n]
     y_few = y_train.iloc[:n]
@@ -217,7 +208,7 @@ def build_few_shot_examples(
         for i in range(len(X_few))
     ]
     n_pos = int(y_few.sum())
-    print(f"  [Few-shot] 构建完成（frac={frac}）：{n_pos} 正例 + {len(examples) - n_pos} 负例，共 {len(examples)} 条")
+    print(f"  [Few-shot] Built (frac={frac}): {n_pos} positive + {len(examples) - n_pos} negative = {len(examples)} examples")
     return examples
 
 
@@ -256,15 +247,11 @@ def _format_few_shot_context(
 def _parse_prob_from_reply(reply: str) -> tuple[float | None, str]:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
     def _from_dict(d: dict):
         for key in ["probability", "prob", "p", "score", "prediction"]:
             if key in d:
                 return max(0.0, min(1.0, float(d[key]))), str(d.get("reason", d.get("分析", "")))
         return None, ""
-
 
     try:
         result = json.loads(reply)
@@ -274,7 +261,6 @@ def _parse_prob_from_reply(reply: str) -> tuple[float | None, str]:
                 return prob, reason
     except (json.JSONDecodeError, TypeError, ValueError):
         pass
-
 
     m = re.search(r"```(?:json)?\s*([\s\S]*?)```", reply)
     if m:
@@ -287,7 +273,6 @@ def _parse_prob_from_reply(reply: str) -> tuple[float | None, str]:
         except (json.JSONDecodeError, TypeError, ValueError):
             pass
 
-
     m = re.search(r"(\{[^{}]*\})", reply)
     if m:
         try:
@@ -298,8 +283,6 @@ def _parse_prob_from_reply(reply: str) -> tuple[float | None, str]:
                     return prob, reason
         except (json.JSONDecodeError, TypeError, ValueError):
             pass
-
-
 
     m = re.search(
         r'(?:probability|prob|接单概率|概率)[^\d]*([01](?:\.\d+)?|\.\d+)',
@@ -336,17 +319,6 @@ def predict_one(
     system_message: str = "",
 ) -> dict:
     """Implementation details are documented by the public API and repository guide."""
-
-
-
-
-
-
-
-
-
-
-
 
     sample_desc   = _format_sample(sample, feature_cols, field_descriptions)
     few_shot_text = _format_few_shot_context(few_shot_examples, labels, target_col)
@@ -415,10 +387,6 @@ def evaluate_split(
 ) -> dict:
     """Implementation details are documented by the public API and repository guide."""
 
-
-
-
-
     if n_samples > 0 and n_samples < len(X_raw):
         rng = np.random.default_rng(eval_random_state)
         sel_idx = rng.choice(X_raw.index, size=n_samples, replace=False)
@@ -428,7 +396,7 @@ def evaluate_split(
         X_eval = X_raw
         y_eval = y_true
 
-    print(f"\n[推理] {split_name}：对 {len(X_eval)} 条样本进行推理...")
+    print(f"\n[Inference] {split_name}: running inference on {len(X_eval)} samples...")
 
     probs:        list[float] = []
     reasons:      list[str]  = []
@@ -439,16 +407,11 @@ def evaluate_split(
 
         if kb is not None:
 
-
-
-
             rag_ctx = kb.format_context(
                 kb.build_retrieval_query(row), top_k=rag_top_k
             )
 
-
             slice_ctx = kb.get_sample_slice_context(row)
-
 
             pct_ctx = kb.get_sample_percentile_context(row)
         else:
@@ -470,15 +433,14 @@ def evaluate_split(
             if not _first_fail_reason:
                 _first_fail_reason = res["reason"]
 
-
         done = i + 1
         if done % progress_interval == 0 or done == len(X_eval):
-            print(f"  进度：{done}/{len(X_eval)}", flush=True)
+            print(f"  Progress: {done}/{len(X_eval)}", flush=True)
 
     if parse_fails > 0:
         pct = 100.0 * parse_fails / len(X_eval)
-        print(f"  [警告] {parse_fails}/{len(X_eval)} 条样本解析失败（{pct:.1f}%），已回退到概率 0.5")
-        print(f"  [诊断] 首条失败原因：{_first_fail_reason[:300]}")
+        print(f"  [Warning] {parse_fails}/{len(X_eval)} samples failed to parse ({pct:.1f}%); using probability 0.5")
+        print(f"  [Diagnostic] First failure: {_first_fail_reason[:300]}")
 
     probs_arr = np.array(probs)
     preds_arr = (probs_arr >= threshold).astype(int)
@@ -496,7 +458,7 @@ def evaluate_split(
     report   = classification_report(y_arr, preds_arr, target_names=[f"{neg_lbl_r}(0)", f"{pos_lbl_r}(1)"], zero_division=0)
     cm       = confusion_matrix(y_arr, preds_arr).tolist()
 
-    print(f"[结果] {split_name} AUC={auc:.4f}  PR-AUC={pr_auc:.4f}  正类F1={pos_f1:.4f}  阈值={threshold:.3f}")
+    print(f"[Result] {split_name} AUC={auc:.4f}  PR-AUC={pr_auc:.4f}  positive F1={pos_f1:.4f}  threshold={threshold:.3f}")
 
     return {
         "split":       split_name,
@@ -568,7 +530,6 @@ def main() -> None:
     threshold_metric  = ts_cfg.get("metric", "f1_positive")
     threshold_fixed   = ts_cfg.get("fixed_threshold", 0.5)
 
-
     if use_few_shot and use_rag:
         mode_name = "few_shot_rag"
     elif use_few_shot:
@@ -583,9 +544,8 @@ def main() -> None:
     print("=" * 60)
     print(f"  use_few_shot = {use_few_shot}")
     print(f"  use_rag      = {use_rag}")
-    print(f"  模式         = {mode_name}")
-    print(f"  测试集样本数：{n_test or '全量'}")
-
+    print(f"  Mode              = {mode_name}")
+    print(f"  Test sample count = {n_test or 'all'}")
 
     field_descriptions, domain_knowledge, labels, rag_config = load_description(data_dir)
     sys_msg: str = labels.get("system_message", "")
@@ -599,8 +559,6 @@ def main() -> None:
     )
     print_split_info(split)
 
-
-
     fs_enabled = fs_cfg.get("enabled", False)
     if args.feature_selection is not None:
         fs_enabled = args.feature_selection
@@ -610,7 +568,7 @@ def main() -> None:
     fs_method = fs_cfg.get("method", "mutual_info")
 
     if fs_enabled:
-        print(f"\n[特征精简] 计算训练集特征重要性（{fs_method}），选取 top-{fs_top_k} 特征送入 Prompt...")
+        print(f"\n[Feature selection] Computing training importance ({fs_method}); sending top-{fs_top_k} features to the prompt...")
         prompt_feature_cols = select_prompt_features(
             X_train=split.X_train_raw,
             y_train=split.y_train,
@@ -620,19 +578,12 @@ def main() -> None:
         )
     else:
         prompt_feature_cols = split.available_cols
-        print(f"\n[特征精简] 已关闭，全部 {len(prompt_feature_cols)} 个特征送入 Prompt")
+        print(f"\n[Feature selection] Disabled; sending all {len(prompt_feature_cols)} features to the prompt")
 
-
-    print("\n[LLM] 正在加载本地模型（首次运行需下载权重）...")
+    print("\n[LLM] Loading the local model (the first run may download weights)...")
     client = LocalLLMClient(llm_cfg)
 
-
     #
-
-
-
-
-
 
     train_df = split.X_train_raw.copy()
     train_df[split.target_col] = split.y_train.values
@@ -646,7 +597,7 @@ def main() -> None:
         embedding_model=embedding_model,
     )
     if use_rag:
-        print(f"\n[RAG] 构建知识库（检索后端：{retrieval_method}，基于训练集，严格无泄露）...")
+        print(f"\n[RAG] Building the knowledge base (backend: {retrieval_method}; training set only)...")
         kb_stats.build(
             df=train_df,
             feature_cols=split.available_cols,
@@ -657,7 +608,7 @@ def main() -> None:
             rag_config=rag_config,
         )
     else:
-        print("\n[统计] 构建训练集统计摘要（始终注入先验正类率，供 LLM 基准参考）...")
+        print("\n[Statistics] Building the training-set summary and prior positive rate...")
         kb_stats.build(
             df=train_df,
             feature_cols=split.available_cols,
@@ -672,10 +623,9 @@ def main() -> None:
     stats_context: str = kb_stats.format_always_include()
     kb: Optional[KnowledgeBase] = kb_stats if use_rag else None
 
-
     few_shot_examples: list[dict] = []
     if use_few_shot:
-        print("\n[Few-shot] 从训练集采样示例...")
+        print("\n[Few-shot] Sampling examples from the training set...")
         few_shot_examples = build_few_shot_examples(
             X_train_raw=split.X_train_raw,
             y_train=split.y_train,
@@ -684,13 +634,12 @@ def main() -> None:
             frac=few_shot_cfg.get("frac", 0.01),
         )
 
-
     rag_top_k = rag_cfg.get("top_k", 3)
 
     if threshold_enabled:
         n_val_thresh = ts_cfg.get("n_val_samples", 0)
         thresh_rs    = ts_cfg.get("random_state", 77)
-        print(f"\n[阈值搜索] 在验证集上进行 LLM 推理以标定阈值（n={n_val_thresh or '全量'}）...")
+        print(f"\n[Threshold search] Running validation inference for calibration (n={n_val_thresh or 'all'})...")
         thresh_result = evaluate_split(
             client=client,
             X_raw=split.X_val_raw,
@@ -715,11 +664,10 @@ def main() -> None:
             np.array(thresh_result["probabilities"]),
             metric=threshold_metric,
         )
-        print(f"  [阈值搜索] 最优阈值 = {best_threshold:.4f}（目标：{threshold_metric}，验证集）")
+        print(f"  [Threshold search] Best threshold = {best_threshold:.4f} (metric: {threshold_metric}, validation set)")
     else:
         best_threshold = threshold_fixed
-        print(f"\n[阈值搜索] 禁用，使用固定阈值 {threshold_fixed}")
-
+        print(f"\n[Threshold search] Disabled; using fixed threshold {threshold_fixed}")
 
     test_result = evaluate_split(
         client=client,
@@ -741,9 +689,8 @@ def main() -> None:
         progress_interval=progress_interval,
     )
 
-    print(f"\n测试集分类报告（阈值 = {best_threshold:.3f}）：")
+    print(f"\nTest classification report (threshold = {best_threshold:.3f}):")
     print(test_result["classification_report"])
-
 
     metadata = {
         "experiment":              "direct_llm",
@@ -761,7 +708,6 @@ def main() -> None:
     }
     save_results_json(test_result, os.path.join(output_dir, "test_results.json"), metadata)
 
-
     _sample_indices = [int(x.strip()) for x in args.sample_indices.split(",") if x.strip()] \
         if getattr(args, "sample_indices", "") else []
     if _sample_indices:
@@ -777,8 +723,8 @@ def main() -> None:
     print(f"\n{'=' * 60}")
     print(f"  Direct LLM completed. mode={mode_name}")
     print(f"  AUC={test_result['auc']:.4f}  PR-AUC={test_result['pr_auc']:.4f}"
-          f"  正类F1={test_result['pos_f1']:.4f}  阈值={best_threshold:.4f}")
-    print(f"  结果已保存至：{output_dir}")
+          f"  positive F1={test_result['pos_f1']:.4f}  threshold={best_threshold:.4f}")
+    print(f"  Results saved to: {output_dir}")
     print(f"{'=' * 60}")
 
 
